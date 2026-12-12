@@ -46,6 +46,9 @@ jobs:
       # Built before the token exchange: the crates.io token expires 30 minutes after it.
       - name: Build reman
         run: cargo build --locked -p reman-cli
+      # Stops unless the commit is in a prepared state: no pending raise, the recorded versions, every change named.
+      - name: Release check
+        run: cargo reman check
       - uses: rust-lang/crates-io-auth-action@v1
         id: auth
       - name: Publish

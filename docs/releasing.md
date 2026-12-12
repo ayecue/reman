@@ -31,7 +31,10 @@ cargo reman check --base origin/main              # what the pull request's "Rel
    `release` and waits for the review of `ayecue`. It then builds reman, exchanges the job's OIDC token for a
    crates.io token (`rust-lang/crates-io-auth-action`), uploads the crates crates.io lacks, and creates the tag
    `v<version>` and the release "reman-cli <version>" with the job's `GITHUB_TOKEN` (`contents: write`). A push that
-   changes no version doesn't start it. Approve a run before merging the next raise: of several runs waiting in the
+   changes no version doesn't start it. A change that reaches `main` without `reman release prepare`, such as a push
+   that bypasses branch protection, doesn't pass silently: "Release check" runs `cargo reman check` on every push to
+   `main`, and "Release" before publishing; both fail until a pull request names the change and prepares its release
+   ([Pull-request versioning](configuration.md#pull-request-versioning)). Approve a run before merging the next raise: of several runs waiting in the
    concurrency group `release`, GitHub cancels all but the newest, and the versions of a cancelled commit are never
    uploaded.
 4. **By hand.** "Release" can also be dispatched on `main` (Actions, Release, Run workflow, or
