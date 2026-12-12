@@ -127,7 +127,6 @@ skip = ["tests/**"]
         self
     }
 
-    /// The root file with `versioning = "pull-request"`.
     pub fn write_pull_request_root_file(&self) -> &Self {
         self.write_file(
             "reman.toml",

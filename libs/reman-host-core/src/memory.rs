@@ -54,7 +54,6 @@ impl MemoryHost {
         self.lock().tags.iter().cloned().collect()
     }
 
-    /// Makes `create_release` fail, as a host error after the tag was created does.
     pub fn set_release_failure(&self, has_failure: bool) {
         self.lock().has_release_failure = has_failure;
     }

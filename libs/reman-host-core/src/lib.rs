@@ -22,10 +22,8 @@ pub trait RemoteRepository {
 
     fn has_release(&self, tag: &str) -> Result<bool>;
 
-    /// Creates the annotated tag `release.tag` at `release.commit`.
     fn create_tag(&self, release: &Release<'_>) -> Result<()>;
 
-    /// Creates the release of the existing tag `release.tag`.
     fn create_release(&self, release: &Release<'_>) -> Result<()>;
 }
 

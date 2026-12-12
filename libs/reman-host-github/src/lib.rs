@@ -114,7 +114,7 @@ impl RemoteRepository for GitHubRepository {
             .with_context(|| format!("reading the release of {tag}"))
     }
 
-    /// Draft releases don't create their tag, so the tag is created first.
+    /// GitHub draft releases do not create their tag.
     fn create_tag(&self, release: &Release<'_>) -> Result<()> {
         let repository = self.client.repos(&self.owner, &self.name);
         let tag_route = format!("/repos/{}/{}/git/tags", self.owner, self.name);
