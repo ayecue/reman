@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use reman_es_core::{
-    DefaultTaskTable, FileEditor, FileTree, Package, PackageDiscovery, PathExt, VersionChange,
+    DefaultTaskTable, FileEditor, FileTree, Package, PackageDiscovery, PathExt, SlashPath,
+    VersionChange,
 };
 use reman_pm_core::{LockChange, LockFileHandler, PackageManager, RegistryPackage};
 use reman_worker_protocol::client::{
@@ -83,7 +84,7 @@ impl PackageDiscovery for RemotePackageManager {
             .call("FindWorkspaces", message)?
             .map_err(|failure| self.process.convert_failure(failure))?
             .into_iter()
-            .map(PathBuf::from)
+            .map(|path| path.to_native_path())
             .collect())
     }
 
@@ -119,7 +120,7 @@ impl LockFileHandler for RemotePackageManager {
             .call("ListLockFiles", message)?
             .map_err(|failure| self.process.convert_failure(failure))?
             .into_iter()
-            .map(PathBuf::from)
+            .map(|path| path.to_native_path())
             .collect())
     }
 
@@ -206,7 +207,7 @@ impl LockFileHandler for RemotePackageManager {
             .map_err(|failure| self.process.convert_failure(failure))?;
 
         for write in writes {
-            edits.write(Path::new(&write.path), write.text);
+            edits.write(&write.path.to_native_path(), write.text);
         }
 
         Ok(())

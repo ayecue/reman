@@ -1,10 +1,10 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use duplex_core::{NextMessage, Responder};
-use reman_es_core::{Ecosystem, FileTree, PackageDiscovery, PathExt};
+use reman_es_core::{Ecosystem, FileTree, PackageDiscovery, PathExt, SlashPath};
 use reman_pm_core::{LockFileHandler, PackageManager};
 use reman_worker_protocol::VersionChangeRecord;
 use reman_worker_protocol::provider::{
@@ -146,7 +146,11 @@ impl WorkerService {
     fn find_workspaces(&self, message: &FindWorkspaces<'_>) -> Outcome<Vec<String>> {
         let root = self.root()?;
         let folders = &message.build_folders;
-        let files = message.files.iter().map(PathBuf::from).collect::<Vec<_>>();
+        let files = message
+            .files
+            .iter()
+            .map(|file| file.to_native_path())
+            .collect::<Vec<_>>();
 
         Ok(self
             .find_discovery(&message.discovery)?
@@ -164,7 +168,7 @@ impl WorkerService {
             .find_discovery(&message.discovery)?
             .packages(
                 &FileTree::new(&root, folders),
-                Path::new(message.workspace.as_ref()),
+                &message.workspace.to_native_path(),
             )
             .map_err(|error| Self::fail(&error))?;
 
@@ -368,7 +372,7 @@ impl WorkerRouter for WorkerService {
     ) {
         let outcome = self.root().and_then(|root| {
             self.find_package_manager(&message.package_manager)?
-                .detect(&root, Path::new(message.workspace.as_ref()))
+                .detect(&root, &message.workspace.to_native_path())
                 .map_err(|error| Self::fail(&error))
         });
 
@@ -385,7 +389,7 @@ impl WorkerRouter for WorkerService {
             .find_lock_file_handler(&message.package_manager)
             .and_then(|handler| {
                 Ok(handler
-                    .lock_files(Path::new(message.workspace.as_ref()))
+                    .lock_files(&message.workspace.to_native_path())
                     .map_err(|error| Self::fail(&error))?
                     .iter()
                     .map(|path| path.to_slash())
@@ -406,7 +410,7 @@ impl WorkerRouter for WorkerService {
             .and_then(|handler| {
                 handler
                     .lock_changes(
-                        Path::new(message.lock.as_ref()),
+                        &message.lock.to_native_path(),
                         &message.before,
                         &message.after,
                     )

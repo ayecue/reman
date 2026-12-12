@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use reman_es_core::PathExt;
+use reman_es_core::{PathExt, SlashPath};
 
 #[rustfmt::skip]
 #[path = "generated/reman_worker_client.rs"]
@@ -70,7 +70,7 @@ macro_rules! conversions {
             pub fn into_package(self) -> reman_es_core::Package {
                 reman_es_core::Package {
                     name: self.name,
-                    path: PathBuf::from(self.path),
+                    path: self.path.to_native_path(),
                     version: self.version,
                     version_group: self.version_group,
                     dependencies: self
@@ -79,7 +79,7 @@ macro_rules! conversions {
                         .map(|dependency| reman_es_core::Dependency {
                             target: match dependency.target {
                                 $module::Target::Path { path } => {
-                                    reman_es_core::Target::Path(PathBuf::from(path))
+                                    reman_es_core::Target::Path(path.to_native_path())
                                 }
                                 $module::Target::Name { name } => reman_es_core::Target::Name(name),
                             },
@@ -90,9 +90,9 @@ macro_rules! conversions {
                         .references
                         .into_iter()
                         .map(|reference| reman_es_core::Reference {
-                            path: PathBuf::from(reference.path),
+                            path: reference.path.to_native_path(),
                             scope: reference.scope.into_scope(),
-                            source: PathBuf::from(reference.source),
+                            source: reference.source.to_native_path(),
                         })
                         .collect(),
                     is_private: self.is_private,
@@ -153,7 +153,11 @@ macro_rules! conversions {
                     package: self.package.into_package(),
                     previous: self.previous,
                     version: self.version,
-                    workspaces: self.workspaces.into_iter().map(PathBuf::from).collect(),
+                    workspaces: self
+                        .workspaces
+                        .iter()
+                        .map(|workspace| workspace.to_native_path())
+                        .collect(),
                 }
             }
         }
@@ -173,7 +177,7 @@ macro_rules! conversions {
             pub fn into_change(self) -> reman_pm_core::LockChange {
                 match self {
                     $module::LockChange::Folder { path } => {
-                        reman_pm_core::LockChange::Folder(PathBuf::from(path))
+                        reman_pm_core::LockChange::Folder(path.to_native_path())
                     }
                     $module::LockChange::Package { name } => {
                         reman_pm_core::LockChange::Package(name)

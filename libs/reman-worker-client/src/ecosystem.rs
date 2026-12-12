@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Context, Result, bail};
 use reman_es_core::{
     DefaultTaskTable, Ecosystem, FileEditor, FileTree, Package, PackageDiscovery, PathExt,
-    VersionChange, VersionScheme, VersionSource,
+    SlashPath, VersionChange, VersionScheme, VersionSource,
 };
 use reman_worker_protocol::client::{
     CheckOptions, CreateLockCommand, CreateVersionFile, Discovery, FindWorkspaces, Options,
@@ -147,7 +147,7 @@ impl PackageDiscovery for RemoteEcosystem {
             .call("FindWorkspaces", message)?
             .map_err(|failure| self.process.convert_failure(failure))?
             .into_iter()
-            .map(PathBuf::from)
+            .map(|path| path.to_native_path())
             .collect())
     }
 
@@ -206,7 +206,7 @@ impl VersionScheme for RemoteEcosystem {
             .map_err(|failure| self.process.convert_failure(failure))?;
 
         for write in writes {
-            edits.write(Path::new(&write.path), write.text);
+            edits.write(&write.path.to_native_path(), write.text);
         }
 
         Ok(())
@@ -243,6 +243,6 @@ impl VersionScheme for RemoteEcosystem {
             .process
             .call("CreateVersionFile", message)?
             .map_err(|failure| self.process.convert_failure(failure))?
-            .map(|write| (PathBuf::from(write.path), write.text)))
+            .map(|write| (write.path.to_native_path(), write.text)))
     }
 }

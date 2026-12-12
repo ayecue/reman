@@ -38,6 +38,16 @@ impl PathExt for Path {
     }
 }
 
+pub trait SlashPath {
+    fn to_native_path(&self) -> PathBuf;
+}
+
+impl SlashPath for str {
+    fn to_native_path(&self) -> PathBuf {
+        self.split('/').filter(|part| !part.is_empty()).collect()
+    }
+}
+
 pub struct GlobMatcher {
     set: GlobSet,
 }

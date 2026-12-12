@@ -9,5 +9,5 @@ pub use ecosystem::{Ecosystem, FIRST_VERSION, PackageDiscovery, VersionScheme, V
 pub use edits::FileEditor;
 pub use files::FileTree;
 pub use package::{Dependency, Package, Reference, Scope, Target, VersionChange};
-pub use paths::{GlobMatcher, PathExt};
+pub use paths::{GlobMatcher, PathExt, SlashPath};
 pub use tasks::{DefaultTaskTable, PackageFilter, Select, TaskTable};
