@@ -272,7 +272,7 @@ fn should_check_the_group_raise_of_a_pull_request() {
     assert_eq!(
         errors,
         [
-            ".changes/pending/core.md is pending, but a pull request raises the versions of its changes: run `reman release prepare`".to_owned(),
+            ".changes/pending/core.md is pending, but it raises versions: run `reman release prepare` in a pull request".to_owned(),
             raise("rs/app"),
             raise("rs/core"),
             raise("rs/left"),

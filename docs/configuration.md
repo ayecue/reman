@@ -123,8 +123,20 @@ versions (`reman release publish` on the main branch).
 
 A pull request that needs no release passes without `release prepare`: a pending change file that names its projects
 `none` releases nothing, and a pull request that changes no project needs none. A project the base's record doesn't
-name yet is noted, not checked. Without `--base`, and in the default `release` versioning, `check` behaves as
-described above.
+name yet is noted, not checked. In the default `release` versioning, `check` behaves as described above with or
+without `--base`, and so does the check `release prepare` runs first.
+
+Without `--base`, as on the main branch and before publishing, `check` requires the prepared state of a branch whose
+every change came through a prepared pull request, and names `run reman release prepare in a pull request` as the fix.
+It fails when:
+
+- a pending change file raises versions;
+- a manifest version differs from `.changes/release.toml`;
+- a version differs from the one its release produces: the record before its release commit, raised by the change files
+  consumed since. The release commit of a project is the newest commit on the first-parent history of HEAD that
+  changed its record entry; a merged pull request is one commit there;
+- a project changed after its release commit, and neither a change file consumed since nor a pending one names it.
+  As in a pull request, a file whose only difference is a version raise doesn't count.
 
 To redo a stale raise, commit the raise on its own: rebase onto the base, drop that commit, and run
 `reman release prepare` again.

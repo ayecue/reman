@@ -16,6 +16,13 @@ use crate::release::Preparation;
 use crate::release::changelog::Changelog;
 use crate::release::plan::{Change, Plan, Release, VersionGroupConflict};
 
+/// How the messages of a version comparison name its base, the changes and the fix.
+pub(super) struct Comparison<'b> {
+    pub base: &'b str,
+    pub changes: &'b str,
+    pub fix: String,
+}
+
 impl Check<'_> {
     pub(super) fn check_pull_request(
         &mut self,
@@ -55,19 +62,22 @@ impl Check<'_> {
         changes.extend(next_release);
         self.check_declared_versions(&changes, base_record.as_ref());
 
-        let raises = match Plan::from_record(self.repository, &changes, base_record.as_ref()) {
-            Ok(plan) => self.check_raised_versions(base, &plan, base_record.as_ref())?,
-            Err(error) => {
-                self.report
-                    .errors
-                    .push(match error.downcast_ref::<VersionGroupConflict>() {
-                        Some(conflict) => conflict.to_string(),
-                        None => format!("{error:#}"),
-                    });
-
-                Vec::new()
-            }
+        let comparison = Comparison {
+            base,
+            changes: "the branch's changes",
+            fix: format!("run `reman release prepare` on top of {base}"),
         };
+        let projects = self
+            .repository
+            .projects()
+            .map(|(index, _)| index)
+            .collect::<BTreeSet<_>>();
+
+        if let Some(plan) = self.create_plan(&changes, base_record.as_ref()) {
+            self.check_raised_versions(&comparison, &plan, base_record.as_ref(), &projects)?;
+        }
+
+        let raises = self.find_raises(base_record.as_ref());
         let raise_files = self.find_raise_files(&*git, &base_commit, &raises);
         let mut diff = Diff::from_revision(self.repository, Some(&base_commit))?;
 
@@ -84,30 +94,53 @@ impl Check<'_> {
         Ok(())
     }
 
-    fn check_next_release_changes(&mut self, next_release: &[Change]) {
+    pub(super) fn check_next_release_changes(&mut self, next_release: &[Change]) {
         for change in next_release {
             if change.levels.iter().any(|(_, level)| *level != Level::None) {
                 self.report.errors.push(format!(
-                    "{} is pending, but a pull request raises the versions of its changes: run `reman release prepare`",
+                    "{} is pending, but it raises versions: run `reman release prepare` in a pull request",
                     change.path.to_slash()
                 ));
             }
         }
     }
 
-    /// Compares each project with the version the plan gives it. Returns the raises the branch made, from its version
-    /// back to the recorded one.
-    fn check_raised_versions(
+    /// Reports a version group conflict or another planning error.
+    pub(super) fn create_plan(
         &mut self,
-        base: &str,
+        changes: &[Change],
+        base_record: Option<&ReleaseRecord>,
+    ) -> Option<Plan> {
+        match Plan::from_record(self.repository, changes, base_record) {
+            Ok(plan) => Some(plan),
+            Err(error) => {
+                self.report
+                    .errors
+                    .push(match error.downcast_ref::<VersionGroupConflict>() {
+                        Some(conflict) => conflict.to_string(),
+                        None => format!("{error:#}"),
+                    });
+
+                None
+            }
+        }
+    }
+
+    /// Compares each of `nodes` with the version the plan gives it.
+    pub(super) fn check_raised_versions(
+        &mut self,
+        comparison: &Comparison<'_>,
         plan: &Plan,
         base_record: Option<&ReleaseRecord>,
-    ) -> Result<Vec<Release>> {
+        nodes: &BTreeSet<usize>,
+    ) -> Result<()> {
         let record = self.repository.changes().record()?;
-        let mut raises = Vec::new();
+        let Comparison { base, changes, fix } = comparison;
 
         for (index, node) in self.repository.projects() {
-            if node.language.version_scheme().source() != VersionSource::Manifest {
+            if !nodes.contains(&index)
+                || node.language.version_scheme().source() != VersionSource::Manifest
+            {
                 continue;
             }
 
@@ -130,29 +163,39 @@ impl Check<'_> {
 
             if version != plan_version {
                 let reason = match release {
-                    Some(release) => format!("the branch's changes raise it `{}`", release.level),
-                    None => "no change of the branch raises it".to_owned(),
+                    Some(release) => format!("{changes} raise it `{}`", release.level),
+                    None => format!("none of {changes} raises it"),
                 };
 
                 self.report.errors.push(format!(
-                    "{id} is {version}, expected {plan_version}: {base} records {start} and {reason}; run `reman release prepare` on top of {base}"
+                    "{id} is {version}, expected {plan_version}: {base} records {start} and {reason}; {fix}"
                 ));
             } else if release.is_some() {
                 self.check_release_files(node.changelog(), id, version, record.as_ref());
             }
+        }
 
-            if version != start {
-                raises.push(Release {
+        Ok(())
+    }
+
+    /// The raises since the base record, from each version back to the recorded one.
+    pub(super) fn find_raises(&self, base_record: Option<&ReleaseRecord>) -> Vec<Release> {
+        self.repository
+            .projects()
+            .filter(|(_, node)| node.language.version_scheme().source() == VersionSource::Manifest)
+            .filter_map(|(index, node)| {
+                let version = node.package.version.as_ref()?;
+                let start = base_record?.versions.get(&node.id)?;
+
+                (version != start).then(|| Release {
                     node: index,
                     previous: version.clone(),
                     version: start.clone(),
                     level: Level::None,
                     notes: Vec::new(),
-                });
-            }
-        }
-
-        Ok(raises)
+                })
+            })
+            .collect()
     }
 
     fn check_release_files(
@@ -185,7 +228,7 @@ impl Check<'_> {
     }
 
     /// Files whose only difference from the base is the version raise, found by writing the recorded versions back.
-    fn find_raise_files(
+    pub(super) fn find_raise_files(
         &mut self,
         git: &dyn Checkout,
         base: &str,

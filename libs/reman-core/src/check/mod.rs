@@ -1,6 +1,8 @@
+mod prepared_state;
 mod pull_request;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use anyhow::Result;
 use reman_es_core::{PathExt, Scope, VersionSource};
@@ -26,8 +28,31 @@ pub struct Check<'a> {
     report: Report,
 }
 
+/// Which changes `check` compares, and with what.
+#[derive(Clone, Copy)]
+enum ChangeScope<'b> {
+    Base(&'b str),
+    LastRelease,
+    NextRelease,
+}
+
 impl<'a> Check<'a> {
+    /// Without a base in pull-request versioning, also checks that the repository is in a prepared state.
     pub fn run(repository: &'a Repository, base: Option<&str>) -> Result<Report> {
+        let scope = match base.filter(|base| !base.is_empty()) {
+            Some(base) => ChangeScope::Base(base),
+            None => ChangeScope::LastRelease,
+        };
+
+        Self::run_scope(repository, scope)
+    }
+
+    /// The check `release prepare` runs: the changes since the last release need change files.
+    pub fn run_before_prepare(repository: &'a Repository) -> Result<Report> {
+        Self::run_scope(repository, ChangeScope::NextRelease)
+    }
+
+    fn run_scope(repository: &'a Repository, scope: ChangeScope<'_>) -> Result<Report> {
         let mut check = Check {
             repository,
             report: Report::default(),
@@ -40,7 +65,7 @@ impl<'a> Check<'a> {
         check.check_dev_packages();
         check.check_development_workspaces();
         check.check_changelogs();
-        check.check_changes(base)?;
+        check.check_changes(scope)?;
 
         Ok(check.report)
     }
@@ -178,17 +203,22 @@ impl<'a> Check<'a> {
         }
     }
 
-    fn check_changes(&mut self, base: Option<&str>) -> Result<()> {
-        let base = base.filter(|base| !base.is_empty());
+    fn check_changes(&mut self, scope: ChangeScope<'_>) -> Result<()> {
         let folder = self.repository.changes();
         let Some(changes) = self.resolve_changes(folder.files()) else {
             return Ok(());
         };
+        let base = match scope {
+            ChangeScope::Base(base) => Some(base),
+            ChangeScope::LastRelease | ChangeScope::NextRelease => None,
+        };
 
-        if let Some(base) = base
-            && self.repository.settings.versioning == VersionRaise::PullRequest
-        {
-            return self.check_pull_request(base, changes);
+        if self.repository.settings.versioning == VersionRaise::PullRequest {
+            match scope {
+                ChangeScope::Base(base) => return self.check_pull_request(base, changes),
+                ChangeScope::LastRelease => return self.check_prepared_state(changes),
+                ChangeScope::NextRelease => {}
+            }
         }
 
         self.check_declared_versions(&changes, folder.record()?.as_ref());
@@ -303,22 +333,26 @@ impl<'a> Check<'a> {
                 continue;
             }
 
-            let sample = files
-                .iter()
-                .take(SAMPLE_FILES)
-                .map(|file| file.to_slash())
-                .collect::<Vec<_>>();
-            let more = match files.len().checked_sub(SAMPLE_FILES) {
-                Some(count) if count > 0 => format!(" and {count} more"),
-                _ => String::new(),
-            };
-
             self.report.errors.push(format!(
-                "{id} changed since {} ({}{more}) but no change file names it (`reman change {id}:<level>`, `none` if it needs no release)",
+                "{id} changed since {} ({}) but no change file names it (`reman change {id}:<level>`, `none` if it needs no release)",
                 CommitId::short(&diff.base),
-                sample.join(", "),
+                Self::describe_files(files),
             ));
         }
+    }
+
+    fn describe_files(files: &[PathBuf]) -> String {
+        let sample = files
+            .iter()
+            .take(SAMPLE_FILES)
+            .map(|file| file.to_slash())
+            .collect::<Vec<_>>();
+        let more = match files.len().checked_sub(SAMPLE_FILES) {
+            Some(count) if count > 0 => format!(" and {count} more"),
+            _ => String::new(),
+        };
+
+        format!("{}{more}", sample.join(", "))
     }
 
     fn check_orphans(&mut self, diff: &Diff) {

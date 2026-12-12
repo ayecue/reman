@@ -57,4 +57,29 @@ fn should_fail_a_pull_request_whose_raise_another_merged_pull_request_made_stale
             .contains("version = \"0.1.2\"")
     );
     assert!(fixture.read("rs/app/CHANGELOG.md").contains("## 0.1.2 · 2026-02-02\n\n### Patch changes\n\n- core: b\n\n## 0.1.1 · 2026-02-02\n\n### Patch changes\n\n- core: a\n"));
+
+    fixture.git(&["switch", "--quiet", "main"]);
+    fixture.git(&["merge", "--quiet", "--no-ff", "-m", "Merge b", "b"]);
+
+    let merged = fixture.reman(&["check"]);
+
+    assert!(merged.is_success, "{}{}", merged.stdout, merged.stderr);
+
+    // A push to main that bypasses the pull request.
+    fixture
+        .write_file("rs/core/src/c.rs", "")
+        .commit("Change c");
+
+    let pushed = fixture.reman(&["check"]);
+
+    assert!(!pushed.is_success);
+    assert!(
+        pushed.stdout.contains(
+            "error: rs/core changed since its release ("
+        ) && pushed.stdout.contains(
+            ": rs/core/src/c.rs) but no change file names it: name it in a pull request (`reman change rs/core:<level>`) and, unless the level is `none`, run `reman release prepare` there\n"
+        ),
+        "{}",
+        pushed.stdout
+    );
 }

@@ -22,7 +22,7 @@ fn should_report_the_versions_of_a_pull_request_that_did_not_prepare_its_release
     assert_eq!(
         check(&fixture, &base),
         [
-            ".changes/pending/change.md is pending, but a pull request raises the versions of its changes: run `reman release prepare`".to_owned(),
+            ".changes/pending/change.md is pending, but it raises versions: run `reman release prepare` in a pull request".to_owned(),
             raise("rs/app"),
             raise("rs/core"),
             raise("rs/left"),
@@ -137,7 +137,7 @@ fn should_report_a_version_raise_no_change_makes() {
     assert_eq!(
         check(&fixture, &base),
         [format!(
-            "rs/core is 0.2.0, expected 0.1.0: {base} records 0.1.0 and no change of the branch raises it; run `reman release prepare` on top of {base}"
+            "rs/core is 0.2.0, expected 0.1.0: {base} records 0.1.0 and none of the branch's changes raises it; run `reman release prepare` on top of {base}"
         )]
     );
 }

@@ -18,3 +18,7 @@ pub fn check(fixture: &Fixture, base: &str) -> Vec<String> {
         .unwrap()
         .errors
 }
+
+pub fn check_prepared_state(fixture: &Fixture) -> Vec<String> {
+    Check::run(&fixture.repository(), None).unwrap().errors
+}

@@ -164,7 +164,7 @@ impl Command {
                 no_check,
             }) => {
                 if !no_check {
-                    let report = Check::run(repository, None)?;
+                    let report = Check::run_before_prepare(repository)?;
 
                     if !report.errors.is_empty() {
                         Self::print_report(&Report {

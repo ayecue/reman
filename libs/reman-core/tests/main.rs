@@ -2,6 +2,7 @@ mod changes;
 mod check;
 mod defaults;
 mod init;
+mod prepared_state;
 mod publish;
 mod pull_request;
 mod release;
