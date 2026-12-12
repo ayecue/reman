@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use gix::bstr::ByteSlice;
 use gix::hash::ObjectId;
 use gix::revision::walk::Sorting;
 use gix::status::UntrackedFiles;
@@ -39,7 +38,7 @@ impl GitCheckout {
     }
 
     fn resolve_relative_path(&self, location: &gix::bstr::BStr) -> Result<Option<PathBuf>> {
-        let path = location.to_path()?;
+        let path = gix::path::to_native_path_on_windows(location)?;
 
         Ok(path.strip_prefix(&self.prefix).ok().map(Path::to_path_buf))
     }
@@ -217,12 +216,12 @@ impl Checkout for GitCheckout {
     fn is_tracked(&self, path: &Path) -> Result<bool> {
         let index = self.repository.index_or_empty()?;
         let path = self.prefix.join(path);
-        let path = path
-            .to_str()
-            .with_context(|| format!("{} is no UTF-8", path.display()))?
-            .replace('\\', "/");
+        let path = gix::path::into_bstr(path.as_path())
+            .with_context(|| format!("{} is no UTF-8", path.display()))?;
 
-        Ok(index.entry_by_path(path.as_bytes().as_bstr()).is_some())
+        Ok(index
+            .entry_by_path(&gix::path::to_unix_separators_on_windows(path))
+            .is_some())
     }
 
     fn remote_url(&self) -> Option<String> {
