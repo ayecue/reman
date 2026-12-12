@@ -29,8 +29,8 @@ current folder.
   and runs by default.
 - [Workers and the reman-worker protocol](docs/workers.md): ecosystems in their own programs, `[plugins]`.
 - [Writing an ecosystem plugin](docs/plugins.md): the traits, a worker, a composed binary, tests.
-- [Releasing reman](docs/releasing.md): its version group, `release publish` to crates.io and GitHub, the first
-  publish from a local `.env`.
+- [Releasing reman](docs/releasing.md): its version group, the release workflow with trusted publishing to crates.io
+  and GitHub, the first publish from a local `.env`.
 - [Distributing a worker](docs/distribution.md): release assets, `reman-plugin.json`, `source`, `reman.lock`, the
   `reman plugins` commands and the cache.
 
