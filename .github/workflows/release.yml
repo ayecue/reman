@@ -1,7 +1,6 @@
 name: Release
 
 on:
-  # A merged pull request that raises versions writes the release record.
   push:
     branches: [main]
     paths: [.changes/release.toml]
@@ -46,7 +45,6 @@ jobs:
       # Built before the token exchange: the crates.io token expires 30 minutes after it.
       - name: Build reman
         run: cargo build --locked -p reman-cli
-      # Stops unless the commit is in a prepared state: no pending raise, the recorded versions, every change named.
       - name: Release check
         run: cargo reman check
       - uses: rust-lang/crates-io-auth-action@v1

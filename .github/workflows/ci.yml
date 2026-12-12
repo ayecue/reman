@@ -61,14 +61,11 @@ jobs:
       - name: Protocol history and bindings
         run: cargo reman lint --task histories --task bindings --task dependency-versions
 
-  # `reman check`: in a pull request against its base, its required check in pull-request versioning; elsewhere, such
-  # as on main, the prepared state (docs/releasing.md).
   release-check:
     name: Release check
     runs-on: ubuntu-24.04
     steps:
-      # The head of a pull request rather than the merge commit GitHub checks out by default: the check reads its
-      # history, which contains the head of the base branch only when the branch is up to date.
+      # The history check needs the pull request head and full base history, not GitHub's merge commit.
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
