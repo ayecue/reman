@@ -4,41 +4,64 @@ reman releases itself. Its 19 published crates inherit `[workspace.package] vers
 and always share a version. `[languages.rust] publish = true` in the root [`reman.toml`](../reman.toml) makes
 `release publish` upload them to crates.io; `reman-cli`, the one app, gets the tag `v<version>` and a GitHub release.
 
-Releases publish from GitHub Actions: the workflow [`release.yml`](../.github/workflows/release.yml), started by hand
-on `main`, runs `cargo reman release publish` with a short-lived crates.io token from trusted publishing and the job's
-`GITHUB_TOKEN`, so no release token is stored anywhere.
+reman uses pull-request versioning (`versioning = "pull-request"` in `[repository]`): each pull request raises the
+versions of its own changes, and merging it into `main` publishes them from GitHub Actions. The workflow
+[`release.yml`](../.github/workflows/release.yml) runs `cargo reman release publish` with a short-lived crates.io token
+from trusted publishing and the job's `GITHUB_TOKEN`, so no release token is stored anywhere.
 
 ```sh
-cargo reman change rs/reman-core:minor -m "…"      # change files while working
+cargo reman change rs/reman-core:minor -m "…"      # change files while working, committed with the work
 cargo reman release prepare --dry-run             # the version, changelogs and Cargo.toml/Cargo.lock edits
-cargo reman release prepare                       # the release commit
-git add -A && git commit -m "release 0.2.0"      # then git push: main on GitHub
-gh workflow run release.yml -R ayecue/reman --ref main                   # dry run (the default)
-gh workflow run release.yml -R ayecue/reman --ref main -f dry-run=false  # publish
+cargo reman release prepare                       # the version raise, in a commit of its own
+git add -A && git commit -m "Release 0.2.0"
+cargo reman check --base origin/main              # what the pull request's "Release check" runs
 ```
 
-1. **Prepare** the release on `main`: `cargo reman release prepare` bumps the version group, writes the changelogs and
-   `.changes/release.toml`, and updates `Cargo.toml` and `Cargo.lock`. The workflow sets no version: it publishes the
-   versions of the commit it runs on, and refuses one whose versions differ from `.changes/release.toml`.
-2. **Commit and push** to `main`. The workflow checks out the tip of `main` when it starts and tags that commit, so
-   push nothing else to `main` until the run starts.
-3. **Dispatch** "Release" on `main` (Actions, Release, Run workflow, or `gh workflow run`). The input `dry-run`,
-   checked by default, runs `cargo reman release publish --dry-run`: it lists the crates crates.io lacks with their
-   `cargo publish` command, then the tag `v<version>` and the release "reman-cli <version>". A real publish unchecks
-   it (`-f dry-run=false`).
-4. **Approve** the run: the job runs in the environment `release`, which waits for the review of `ayecue`, dry runs
-   included, since the token exchange needs the environment. It then builds reman, exchanges the job's OIDC token for
-   a crates.io token (`rust-lang/crates-io-auth-action`), uploads the crates crates.io lacks, and creates the tag and
-   the GitHub release with the job's `GITHUB_TOKEN` (`contents: write`).
+1. **Raise the versions in the pull request.** `cargo reman release prepare` raises the version group by the highest
+   level of the change files, writes the changelogs and `.changes/release.toml`, updates `Cargo.toml` and
+   `Cargo.lock`, and moves the change files into `.changes/<date>/`. A pull request that needs no release, with only
+   `none` change files or no changed crate, skips this step.
+2. **Release check.** CI's job "Release check" checks out the head of the pull request and runs
+   `cargo reman check --base origin/main`. It fails when the branch doesn't contain the head of `main`, when a version
+   differs from the one the release record of `main` and the branch's change files produce, or when a changed crate has
+   no change file ([Pull-request versioning](configuration.md#pull-request-versioning)). After another pull request
+   raised the versions, the raise is stale: rebase onto `main`, drop the "Release" commit, run
+   `cargo reman release prepare` again and force-push.
+3. **Merge.** The push to `main` that changes `.changes/release.toml` starts "Release", which runs in the environment
+   `release` and waits for the review of `ayecue`. It then builds reman, exchanges the job's OIDC token for a
+   crates.io token (`rust-lang/crates-io-auth-action`), uploads the crates crates.io lacks, and creates the tag
+   `v<version>` and the release "reman-cli <version>" with the job's `GITHUB_TOKEN` (`contents: write`). A push that
+   changes no version doesn't start it. Approve a run before merging the next raise: of several runs waiting in the
+   concurrency group `release`, GitHub cancels all but the newest, and the versions of a cancelled commit are never
+   uploaded.
+4. **By hand.** "Release" can also be dispatched on `main` (Actions, Release, Run workflow, or
+   `gh workflow run release.yml -R ayecue/reman --ref main`). The input `dry-run`, checked by default, runs
+   `cargo reman release publish --dry-run`: it lists the crates crates.io lacks with their `cargo publish` command,
+   then the tag and the release. `-f dry-run=false` publishes.
 
-A publish that stops part of the way can run again on the same commit: it skips the crates crates.io has and a tag
-that names HEAD. After a rate limit of crates.io, `release publish` waits for the time crates.io names and publishes
-the crates it lacks. The crates.io token expires 30 minutes after the exchange, so a release of several new crates,
-which crates.io limits to 1 per 10 minutes past a burst of 5, stops with an authentication error past that; running
-the workflow again publishes the crates that remain absent.
+The workflow publishes the versions of the commit it runs on and refuses one whose versions differ from
+`.changes/release.toml`. A publish that stops part of the way runs again on the same commit (Re-run jobs): it skips
+the crates crates.io has, and creates the GitHub release of a tag that names HEAD without one. After a rate limit of
+crates.io, `release publish` waits for the time crates.io names and publishes the crates it lacks. The crates.io token
+expires 30 minutes after the exchange, so a release of several new crates, which crates.io limits to 1 per 10 minutes
+past a burst of 5, stops with an authentication error past that; running the workflow again publishes the crates that
+remain absent.
 
 `cargo reman release publish --env-file .env` still publishes from a local checkout with tokens in `.env`
 ([`.env.example`](../.env.example)), as the first publish below did.
+
+## Branch protection
+
+The release check compares the pull request with `main` as it was when the check ran, and GitHub doesn't run it again
+when `main` moves. A branch protection rule (or ruleset) for `main` makes the check apply at merge time:
+
+- **Require a pull request before merging**, so every change to `main` passes the check;
+- **Require status checks to pass before merging** with the required check **Release check** (and the "Rust" jobs);
+- **Require branches to be up to date before merging**: GitHub merges a branch only when it contains the head of
+  `main`, so after another pull request merged, the branch is updated and the check runs again, which reports a stale
+  raise.
+
+Merge commits, squash merges and rebase merges all work: each puts the raise of the pull request on `main` as checked.
 
 ## Trusted publishing (one-time setup)
 
@@ -52,8 +75,8 @@ the workflow again publishes the crates that remain absent.
 3. **Revoke** the crates.io API token and the personal access token of the first publish, and empty `.env`.
 
 reman starts a release from a branch rather than a tag because `release publish` decides the tag: it creates the tag
-`v<version>` at HEAD with the release in one step. A tag pushed by hand before the run would make `release publish`
-report "tagged at HEAD already" and create no GitHub release.
+`v<version>` at HEAD, then the release. A tag pushed by hand at HEAD before the run gets its release; one that names a
+commit outside the history of HEAD stops the run.
 
 ## First publish (local)
 

@@ -2,6 +2,8 @@
 github = "ayecue/reman"
 tag = "{name}/v{version}"
 changes = ".changes"
+# Each pull request raises the versions of its changes; merging it publishes them (docs/releasing.md).
+versioning = "pull-request"
 
 [repository.project]
 changelog = "CHANGELOG.md"

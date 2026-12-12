@@ -62,3 +62,28 @@ jobs:
         run: cargo reman check
       - name: Protocol history and bindings
         run: cargo reman lint --task histories --task bindings --task dependency-versions
+
+  # The required check of a pull request in pull-request versioning (docs/releasing.md).
+  release-check:
+    name: Release check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      # The head of the pull request rather than the merge commit GitHub checks out by default: the check reads its
+      # history, which contains the head of the base branch only when the branch is up to date.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust
+          save-if: false
+      - name: reman check
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: cargo reman check --base "origin/$BASE_REF"

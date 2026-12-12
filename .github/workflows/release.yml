@@ -1,6 +1,10 @@
 name: Release
 
 on:
+  # A merged pull request that raises versions writes the release record.
+  push:
+    branches: [main]
+    paths: [.changes/release.toml]
   workflow_dispatch:
     inputs:
       dry-run:
@@ -48,7 +52,7 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DRY_RUN: ${{ inputs.dry-run }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
         run: |
           if [ "$DRY_RUN" = false ]; then
             cargo reman release publish
