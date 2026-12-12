@@ -166,8 +166,10 @@ dependencies and waits for each to reach the index. The first release of a proje
 matches the release record and whose tag does not already exist, publication creates an annotated tag at HEAD
 through the host's API and then creates its release from the matching changelog
 section. The tag is created even for `--draft`. The configured `latest` app
-becomes the repository's latest release. Existing local or remote tags are
-skipped.
+becomes the repository's latest release. A tag that names HEAD without a release, such as one a run created before it
+stopped, gets its release. A tag that names an earlier commit of HEAD's history marks a version
+released before and is skipped. A tag that names a commit outside HEAD's history, or that the host has and the
+checkout lacks, stops publication with an error.
 
 **Tokens.** Uploads need the registry's token (`CARGO_REGISTRY_TOKEN` for crates.io, read by `cargo publish` itself),
 and the host its token (`GITHUB_TOKEN` or `GH_TOKEN`, with contents-write permission). `--env-file .env` reads them
@@ -186,10 +188,10 @@ private repository can make existing tags appear missing. A real publication can
 
 Both modes print a JSON array of publications with `id`, `name`, `version`,
 `tag`, `path`, `language`, `latest` (the configured `latest` app), and `is_new`
-for downstream build pipelines. An app whose tag already names HEAD is listed
+for downstream build pipelines. An app whose tag and release already exist at HEAD is listed
 with `is_new: false` and nothing is created for it, so a repeated run at the
 same commit, such as a retried pipeline, lists the same apps. An app whose tag
-names another commit is not listed. A repeated run also skips the versions the registries already have.
+names an earlier commit is not listed. A repeated run also skips the versions the registries already have.
 
 ## Tasks
 
