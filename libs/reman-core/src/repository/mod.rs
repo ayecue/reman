@@ -167,7 +167,7 @@ impl Repository {
                     format!(
                         "reading the {} workspace {}",
                         workspace.language,
-                        workspace.path.display()
+                        workspace.path.to_slash()
                     )
                 })?;
 

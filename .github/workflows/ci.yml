@@ -63,7 +63,7 @@ jobs:
       - name: rustfmt
         run: cargo +nightly fmt --all --check
       - name: Tests
-        run: cargo nextest run --workspace --no-tests=warn
+        run: cargo nextest run --workspace --no-tests=warn --no-fail-fast
       - name: reman check
         run: cargo reman check
       - name: Protocol history and bindings

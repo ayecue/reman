@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::Result;
-use reman_es_core::{Scope, VersionSource};
+use reman_es_core::{PathExt, Scope, VersionSource};
 use reman_vcs_core::CommitId;
 
 use crate::changes::{Level, ReleaseRecord};
@@ -169,7 +169,7 @@ impl<'a> Check<'a> {
                 self.report.errors.push(format!(
                     "{} has no changelog {} (`reman init` writes one)",
                     node.id,
-                    path.display()
+                    path.to_slash()
                 ));
             }
         }

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 
-use reman_es_core::{Scope, Target};
+use reman_es_core::{PathExt, Scope, Target};
 
 use super::{Problem, Repository};
 
@@ -54,7 +54,7 @@ impl Repository {
                     Some(_) => {}
                     None => {
                         let target = match &dependency.target {
-                            Target::Path(path) => path.display().to_string(),
+                            Target::Path(path) => path.to_slash(),
                             Target::Name(name) => name.clone(),
                         };
 

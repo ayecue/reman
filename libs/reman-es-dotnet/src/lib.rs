@@ -8,7 +8,8 @@ use anyhow::{Result, bail};
 pub use msbuild::MsBuildFile;
 pub use package::PackageFolder;
 use reman_es_core::{
-    DefaultTaskTable, Ecosystem, FIRST_VERSION, FileEditor, Package, VersionChange, VersionScheme,
+    DefaultTaskTable, Ecosystem, FIRST_VERSION, FileEditor, Package, PathExt, VersionChange,
+    VersionScheme,
 };
 
 const VERSION_ELEMENTS: [&str; 4] = [
@@ -66,7 +67,7 @@ impl VersionScheme for Dotnet {
             if !has_replacement {
                 bail!(
                     "{}: no <Version>{}</Version> to replace",
-                    change.package.path.display(),
+                    change.package.path.to_slash(),
                     change.previous
                 );
             }
