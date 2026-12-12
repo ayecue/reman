@@ -1,0 +1,12 @@
+use core 1.0;
+
+/// A later major of reman-worker, which reman's major 1 can't speak.
+protocol RemanWorker = "reman-worker" {
+    provider Worker {
+        message Describe {
+            root: string,
+        } -> u32
+    }
+
+    client Reman {}
+}

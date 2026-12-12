@@ -1,0 +1,42 @@
+[package]
+name = "reman-core"
+description = "Release manager of a repository: projects, versions, change files, changelogs, releases, lints and tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-es-core.workspace = true
+reman-pm-core.workspace = true
+reman-vcs-core.workspace = true
+reman-host-core.workspace = true
+anyhow.workspace = true
+gray_matter.workspace = true
+indexmap.workspace = true
+jiff.workspace = true
+pulldown-cmark.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_yaml_ng.workspace = true
+similar.workspace = true
+slug.workspace = true
+strum.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+reman-es-core.workspace = true
+reman-test-support = { path = "../reman-test-support" }
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[lints]
+workspace = true

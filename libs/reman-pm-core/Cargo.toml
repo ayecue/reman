@@ -1,0 +1,23 @@
+[package]
+name = "reman-pm-core"
+description = "The traits of a package manager: workspaces, lock files, registry versions and commands"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-es-core.workspace = true
+anyhow.workspace = true
+rustls.workspace = true
+semver.workspace = true
+ureq.workspace = true
+
+[lints]
+workspace = true

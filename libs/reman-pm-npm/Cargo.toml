@@ -1,0 +1,34 @@
+[package]
+name = "reman-pm-npm"
+description = "npm: package.json workspaces, package-lock.json versions and package scripts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-es-core.workspace = true
+reman-es-typescript.workspace = true
+reman-pm-core.workspace = true
+anyhow.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+reman-core.workspace = true
+reman-es-core.workspace = true
+reman-test-support = { path = "../reman-test-support" }
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[lints]
+workspace = true

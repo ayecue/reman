@@ -1,0 +1,6 @@
+# Work around rust-lang/rust#161824: rustc ≥ 1.88 does not remove unpacked macOS object files.
+[profile.dev]
+split-debuginfo = "packed"
+
+[alias]
+reman = "run --quiet -p reman-cli --"

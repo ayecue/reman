@@ -1,0 +1,19 @@
+[package]
+name = "reman-host-core"
+description = "The trait of a host publishing releases, and a host in memory for tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+anyhow.workspace = true
+
+[lints]
+workspace = true

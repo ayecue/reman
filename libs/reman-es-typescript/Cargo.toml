@@ -1,0 +1,22 @@
+[package]
+name = "reman-es-typescript"
+description = "The TypeScript ecosystem: package.json packages, their versions and the default package scripts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-es-core.workspace = true
+anyhow.workspace = true
+jsonc-parser.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

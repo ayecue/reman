@@ -1,0 +1,22 @@
+[package]
+name = "reman-es-dotnet"
+description = ".NET ecosystem: folders of MSBuild projects as packages, their versions, folder properties and the default tasks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-es-core.workspace = true
+anyhow.workspace = true
+regex.workspace = true
+roxmltree.workspace = true
+
+[lints]
+workspace = true

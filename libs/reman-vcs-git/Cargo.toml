@@ -1,0 +1,28 @@
+[package]
+name = "reman-vcs-git"
+description = "Version control with git, through gix"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-vcs-core.workspace = true
+anyhow.workspace = true
+gix.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[lints]
+workspace = true

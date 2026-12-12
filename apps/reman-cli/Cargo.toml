@@ -1,0 +1,46 @@
+[package]
+name = "reman-cli"
+description = "reman's command line, with the ecosystems, package managers, version control and host of its features"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+
+[lib]
+doctest = false
+
+[[bin]]
+name = "reman"
+path = "src/main.rs"
+
+[features]
+default = ["rust", "typescript", "dotnet", "git", "github", "workers"]
+rust = ["dep:reman-es-rust", "dep:reman-pm-cargo"]
+typescript = ["dep:reman-es-typescript", "dep:reman-pm-pnpm", "dep:reman-pm-npm"]
+dotnet = ["dep:reman-es-dotnet", "dep:reman-pm-dotnet"]
+git = ["dep:reman-vcs-git"]
+github = ["dep:reman-host-github"]
+# Runs the `[plugins]` of `reman.toml` as worker programs.
+workers = ["dep:reman-worker-client"]
+
+[dependencies]
+reman-core.workspace = true
+reman-es-dotnet = { workspace = true, optional = true }
+reman-es-rust = { workspace = true, optional = true }
+reman-es-typescript = { workspace = true, optional = true }
+reman-host-github = { workspace = true, optional = true }
+reman-pm-cargo = { workspace = true, optional = true }
+reman-pm-dotnet = { workspace = true, optional = true }
+reman-pm-npm = { workspace = true, optional = true }
+reman-pm-pnpm = { workspace = true, optional = true }
+reman-vcs-git = { workspace = true, optional = true }
+reman-worker-client = { workspace = true, optional = true }
+anyhow.workspace = true
+clap.workspace = true
+jiff.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,6 @@
+select = { all = "-r", each = "--filter {name}" }
+script = "pnpm {packages} run --if-present {script}"
+
+[workspace.install]
+suite = "install"
+run = "pnpm install"

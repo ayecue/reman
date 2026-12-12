@@ -1,0 +1,25 @@
+[package]
+name = "reman-worker-protocol"
+description = "The duplex protocol between reman and its workers, and its conversions to and from reman's types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-es-core.workspace = true
+reman-pm-core.workspace = true
+duplex-core.workspace = true
+typecast-binary.workspace = true
+typecast-core.workspace = true
+typedef-core.workspace = true
+semver.workspace = true
+
+[lints]
+workspace = true

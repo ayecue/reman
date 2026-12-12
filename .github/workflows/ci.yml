@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+  NEXTEST_FAILURE_OUTPUT: immediate-final
+
+defaults:
+  run:
+    shell: bash
+    working-directory: reman
+
+jobs:
+  rust:
+    name: Rust (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      # reman check requires history since the last release.
+      - uses: actions/checkout@v4
+        with:
+          path: reman
+          fetch-depth: 0
+      # TYPEPORT_TOKEN provides read access while ayecue/typeport is private.
+      - uses: actions/checkout@v4
+        with:
+          repository: ayecue/typeport
+          path: typeport
+          token: ${{ secrets.TYPEPORT_TOKEN || github.token }}
+      - name: Toolchains
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+          rustup toolchain install nightly --profile minimal --component rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: reman
+          shared-key: rust
+          cache-on-failure: true
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: Build
+        run: cargo build --workspace --all-targets
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: rustfmt
+        run: cargo +nightly fmt --all --check
+      - name: Tests
+        run: cargo nextest run --workspace --no-tests=warn
+      - name: reman check
+        run: cargo reman check
+      - name: Protocol history and bindings
+        run: cargo reman lint --task histories --task bindings --task dependency-versions

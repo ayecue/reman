@@ -1,0 +1,220 @@
+use core 1.0;
+
+/// Binary protocol between reman and a worker that serves ecosystems and package managers. Messages use the worker's
+/// standard input and output. reman starts the worker when loading a repository that configures it and stops the
+/// worker when the run ends. A call covers a workspace, a lock file or a release's changes.
+protocol RemanWorker = "reman-worker" {
+    // A repository's file list is sent in one message.
+    limit 64MiB;
+
+    flavour stdio {
+        health_check = off;
+        max_message = 64MiB;
+    }
+
+    /// The worker.
+    provider Worker {
+        /// Initializes the repository at `root`; must be the first message of a run.
+        message Describe {
+            root: string,
+        } -> Result<WorkerDescription, WorkerFailure>
+        message FindWorkspaces {
+            discovery: Discovery,
+            build_folders: list<string>,
+            files: list<string>,
+        } -> Result<list<string>, WorkerFailure>
+        message ReadPackages {
+            discovery: Discovery,
+            build_folders: list<string>,
+            workspace: string,
+        } -> Result<list<Package>, WorkerFailure>
+        /// In the order of `packages`.
+        message ReadVersionStates {
+            ecosystem: string,
+            packages: list<Package>,
+        } -> Result<list<VersionState>, WorkerFailure>
+        /// Ordered file writes. Within a run, each change reads writes from earlier changes.
+        message WriteVersions {
+            ecosystem: string,
+            build_folders: list<string>,
+            changes: list<VersionChange>,
+        } -> Result<list<FileWrite>, WorkerFailure>
+        /// An options validation error, or null when the options are valid.
+        message CheckOptions {
+            ecosystem: string,
+            options: Options,
+        } -> string?
+        message CreateLockCommand {
+            ecosystem: string,
+            options: Options,
+            /// Shell-quoted.
+            folders: string,
+        } -> Result<string, WorkerFailure>
+        /// The version file that `reman init` writes for the package.
+        message CreateVersionFile {
+            ecosystem: string,
+            package: Package,
+        } -> Result<FileWrite?, WorkerFailure>
+        message Detect {
+            package_manager: string,
+            workspace: string,
+        } -> Result<bool, WorkerFailure>
+        message ListLockFiles {
+            package_manager: string,
+            workspace: string,
+        } -> Result<list<string>, WorkerFailure>
+        message ReadLockChanges {
+            package_manager: string,
+            lock: string,
+            before: string,
+            after: string,
+        } -> Result<list<LockChange>, WorkerFailure>
+        message ReadRegistryPackages {
+            package_manager: string,
+            text: string,
+        } -> Result<list<RegistryPackage>, WorkerFailure>
+        /// Null when the package manager can't update the packages.
+        message CreateUpdateCommand {
+            package_manager: string,
+            lock: string,
+            packages: list<RegistryPackage>,
+            depth: u32,
+        } -> Result<list<string>?, WorkerFailure>
+        message WriteLockVersions {
+            package_manager: string,
+            build_folders: list<string>,
+            changes: list<VersionChange>,
+        } -> Result<list<FileWrite>, WorkerFailure>
+    }
+
+    /// reman.
+    client Reman {}
+}
+
+struct WorkerDescription {
+    ecosystems: list<EcosystemDescription>,
+    package_managers: list<PackageManagerDescription>,
+}
+
+struct EcosystemDescription {
+    name: string,
+    prefix: string,
+    version_source: VersionSource,
+    /// Whether the ecosystem finds its own workspaces and packages, without a package manager.
+    discovery: bool,
+    /// Default tasks in `reman.toml` format.
+    task_defaults: string,
+}
+
+struct PackageManagerDescription {
+    name: string,
+    ecosystem: string,
+    build_folders: list<string>,
+    lock_files: bool,
+    /// Default tasks in `reman.toml` format.
+    task_defaults: string,
+}
+
+/// The keys of `[languages.<name>]` that reman doesn't read itself, in the format of `reman.toml`.
+struct Options {
+    text: string,
+}
+
+union Discovery {
+    Ecosystem {
+        name: string,
+    },
+    PackageManager {
+        name: string,
+    },
+}
+
+enum VersionSource {
+    Manifest,
+    History,
+}
+
+/// Paths are relative to the repository root, with `/` between folders.
+struct Package {
+    name: string,
+    path: string,
+    version?: string,
+    /// Names the field that stores the version this package shares with the other packages of the group, such as a Cargo
+    /// workspace's `[workspace.package] version`; a release gives the group's packages one version.
+    version_group?: string,
+    dependencies: list<Dependency>,
+    references: list<Reference>,
+    is_private: bool,
+    binary: bool,
+    library: bool,
+}
+
+struct Dependency {
+    target: Target,
+    scope: Scope,
+}
+
+union Target {
+    Path {
+        path: string,
+    },
+    Name {
+        name: string,
+    },
+}
+
+enum Scope {
+    Normal,
+    Dev,
+}
+
+struct Reference {
+    path: string,
+    scope: Scope,
+    /// The file containing this reference.
+    source: string,
+}
+
+struct VersionState {
+    /// Whether the newest version can still change, so that a release locks it.
+    open: bool,
+    /// Names of packages imported by this package's definition.
+    imports: list<string>,
+}
+
+struct VersionChange {
+    package: Package,
+    previous: string,
+    version: string,
+    /// The workspaces of the package's ecosystem.
+    workspaces: list<string>,
+}
+
+struct FileWrite {
+    path: string,
+    text: string,
+}
+
+union LockChange {
+    Folder {
+        path: string,
+    },
+    Package {
+        name: string,
+    },
+}
+
+struct RegistryPackage {
+    name: string,
+    version: string,
+}
+
+union WorkerFailure {
+    Failure {
+        message: string,
+    },
+    /// The worker serves no ecosystem or package manager of this name.
+    Unknown {
+        name: string,
+    },
+}

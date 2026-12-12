@@ -1,0 +1,33 @@
+[package]
+name = "reman-worker-client"
+description = "reman's side of its workers: ecosystems and package managers served by worker programs over standard input and output"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-core.workspace = true
+reman-es-core.workspace = true
+reman-pm-core.workspace = true
+reman-worker-protocol.workspace = true
+anyhow.workspace = true
+duplex-core.workspace = true
+duplex-driver-stream.workspace = true
+indexmap.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["rt", "process", "io-util", "sync", "time", "macros"] }
+toml.workspace = true
+typecast-binary.workspace = true
+
+[lints]
+workspace = true

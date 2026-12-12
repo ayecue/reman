@@ -1,0 +1,12 @@
+[workspace.build]
+suite = "build"
+script = "build"
+
+[workspace.unit]
+suite = "unit"
+script = "test"
+
+[workspace.typecheck]
+suite = "unit"
+script = "typecheck"
+after = ["build"]

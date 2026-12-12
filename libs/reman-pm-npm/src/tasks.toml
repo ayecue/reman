@@ -1,0 +1,6 @@
+select = { all = "--workspaces", each = "--workspace={name}" }
+script = "npm run --if-present {packages} {script}"
+
+[workspace.install]
+suite = "install"
+run = "npm install"

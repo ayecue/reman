@@ -1,0 +1,19 @@
+# reman-worker-protocol must package without the protocol folder.
+[[target]]
+language = "rs"
+folders = ["protocols/reman-worker"]
+output = "libs/reman-worker-protocol/src/generated"
+role = "client"
+
+[[target]]
+language = "rs"
+folders = ["protocols/reman-worker"]
+output = "libs/reman-worker-protocol/src/generated"
+role = "provider"
+
+[[target]]
+language = "rs"
+folders = ["libs/reman-worker-test/fixtures/reman-worker-2"]
+output = "libs/reman-worker-test/src/later"
+major = 2
+role = "provider"

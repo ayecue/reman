@@ -1,0 +1,26 @@
+[package]
+name = "reman-worker"
+description = "A reman worker: serves in-process ecosystems and package managers to reman over standard input and output"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-es-core.workspace = true
+reman-pm-core.workspace = true
+reman-worker-protocol.workspace = true
+anyhow.workspace = true
+duplex-core.workspace = true
+duplex-driver-stream.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+toml.workspace = true
+
+[lints]
+workspace = true

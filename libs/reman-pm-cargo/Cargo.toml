@@ -1,0 +1,35 @@
+[package]
+name = "reman-pm-cargo"
+description = "Cargo: workspaces, Cargo.lock, crates.io versions and cargo update"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-es-core.workspace = true
+reman-es-rust.workspace = true
+reman-pm-core.workspace = true
+anyhow.workspace = true
+cargo-lock.workspace = true
+semver.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+toml_edit.workspace = true
+
+[dev-dependencies]
+reman-core.workspace = true
+reman-test-support = { path = "../reman-test-support" }
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[lints]
+workspace = true

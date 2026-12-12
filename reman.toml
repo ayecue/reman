@@ -1,0 +1,34 @@
+[repository]
+github = "ayecue/reman"
+tag = "{name}/v{version}"
+changes = ".changes"
+
+[repository.project]
+changelog = "CHANGELOG.md"
+skip = ["tests/**", "README.md"]
+
+# Every crate inherits `[workspace.package] version`, so the projects form one version group: a release moves all of
+# them to one version, at the highest level a change file names.
+[workspace]
+language = "rust"
+
+[tasks.histories]
+suite = "lint"
+run = "cargo run --quiet --manifest-path ../typeport/Cargo.toml --target-dir target/typeport -p typeport-cli -- check protocols/reman-worker"
+
+[tasks.bindings]
+suite = "lint"
+run = "cargo run --quiet --manifest-path ../typeport/Cargo.toml --target-dir target/typeport -p typeport-cli -- generate --check"
+fix = "cargo run --quiet --manifest-path ../typeport/Cargo.toml --target-dir target/typeport -p typeport-cli -- generate"
+
+[tasks.dependency-versions]
+suite = "lint"
+run = "\"$REMAN\" dependencies check"
+
+[languages.rust]
+publish = true
+
+# rustfmt.toml uses nightly-only options.
+[languages.rust.tasks.rustfmt]
+run = "cargo +nightly fmt {packages} --check"
+fix = "cargo +nightly fmt {packages}"

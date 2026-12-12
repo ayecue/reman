@@ -1,0 +1,58 @@
+# Releasing reman
+
+reman releases itself. Its 19 published crates inherit `[workspace.package] version`, so they form one version group
+and always share a version. `[languages.rust] publish = true` in the root [`reman.toml`](../reman.toml) makes
+`release publish` upload them to crates.io; `reman-cli`, the one app, gets the tag `v<version>` and a GitHub release.
+
+```sh
+cargo reman change rs/reman-core:minor -m "…"      # change files while working
+cargo reman release prepare --dry-run             # the version, changelogs and Cargo.toml/Cargo.lock edits
+cargo reman release prepare                       # then commit and push
+cargo reman release publish --dry-run --env-file .env
+cargo reman release publish --env-file .env       # the crates crates.io lacks, the tag and the GitHub release
+```
+
+A publish that stops part of the way can run again: it skips the crates crates.io has and a tag that names HEAD.
+
+## First publish (local)
+
+The first release is the current `0.1.0` that `.changes/release.toml` records; nothing is bumped. It is published from
+the owner's machine with his tokens, since crates.io trusts a workflow only for crates that exist. The order across
+the repositories:
+
+1. **typeport** first, following typeport's `docs/releasing.md` ("First publish (local)"): reman's crates depend on
+   typeport's `duplex-core`, `duplex-driver-stream`, `typecast-binary`, `typecast-core` and `typedef-core` from
+   crates.io.
+2. **reman**, below.
+3. **typeport's `reman-plugins`** then builds on the published reman (typeport's `docs/releasing.md`).
+
+reman's steps:
+
+1. **Depend on the published typeport.** Delete the `[patch.crates-io]` table of the root `Cargo.toml`, run
+   `cargo update -p duplex-core -p duplex-driver-stream -p typecast-binary -p typecast-core -p typedef-core`, check
+   (`cargo reman check`, `cargo reman lint`, `cargo reman test`, `cargo package --workspace --exclude reman-worker-test`)
+   and commit. Remove the "Temporary" paragraph of the README's Development section in the same commit. The
+   `histories` and `bindings` lint tasks still run the `typeport` command of a checkout next to this one.
+2. **Tokens.** `.env` (ignored by git) lists the variables of [`.env.example`](../.env.example); fill in:
+   - `CARGO_REGISTRY_TOKEN`: a crates.io API token with the scopes `publish-new` and `publish-update`;
+   - `GITHUB_TOKEN`: a fine-grained personal access token for `ayecue/reman` with Contents: read and write.
+
+   reman refuses an env file that git tracks, and names every token it lacks before uploading anything. It passes the
+   tokens to `cargo publish` and the GitHub client through their environment, never on a command line, and prints none.
+3. **Push** the commit: the tag is created at HEAD through GitHub's API, so HEAD must be on GitHub.
+4. **Dry run:** `cargo reman release publish --dry-run --env-file .env`. It looks the 19 crates up on crates.io and
+   lists the `cargo publish --locked --package …` command of those it lacks, then the tag `v0.1.0` and the release
+   "reman-cli 0.1.0" (latest).
+5. **Publish:** `cargo reman release publish --env-file .env`.
+
+## Trusted publishing afterwards
+
+Once every crate exists on crates.io:
+
+1. **crates.io:** for each `reman-*` crate, Settings, Trusted Publishing: the repository `ayecue/reman`, a workflow
+   `release.yml` and the environment `release`.
+2. **GitHub:** an environment `release` with required reviewers, and a workflow `release.yml`, started by hand, that
+   runs in it with `id-token: write` and `contents: write`: `rust-lang/crates-io-auth-action` exchanges the OIDC
+   token for a short-lived `CARGO_REGISTRY_TOKEN`, and `cargo reman release publish` uploads and releases with it and
+   the job's `GITHUB_TOKEN`.
+3. **Revoke** the crates.io API token and the personal access token, and empty `.env`.

@@ -1,0 +1,4 @@
+[repository.csharpier]
+suite = "lint"
+run = "dotnet csharpier check ."
+fix = "dotnet csharpier format ."

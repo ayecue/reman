@@ -1,0 +1,24 @@
+# The commit that writes this file is the diff base for the next release.
+
+date = "2026-12-11"
+
+[versions]
+"rs/reman-cli" = "0.1.0"
+"rs/reman-core" = "0.1.0"
+"rs/reman-es-core" = "0.1.0"
+"rs/reman-es-dotnet" = "0.1.0"
+"rs/reman-es-rust" = "0.1.0"
+"rs/reman-es-typescript" = "0.1.0"
+"rs/reman-host-core" = "0.1.0"
+"rs/reman-host-github" = "0.1.0"
+"rs/reman-pm-cargo" = "0.1.0"
+"rs/reman-pm-core" = "0.1.0"
+"rs/reman-pm-dotnet" = "0.1.0"
+"rs/reman-pm-npm" = "0.1.0"
+"rs/reman-pm-pnpm" = "0.1.0"
+"rs/reman-test-support" = "0.1.0"
+"rs/reman-vcs-core" = "0.1.0"
+"rs/reman-vcs-git" = "0.1.0"
+"rs/reman-worker" = "0.1.0"
+"rs/reman-worker-client" = "0.1.0"
+"rs/reman-worker-protocol" = "0.1.0"

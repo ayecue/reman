@@ -1,0 +1,30 @@
+[package]
+name = "reman-pm-dotnet"
+description = "The dotnet CLI: workspaces of MSBuild projects and local tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-es-core.workspace = true
+reman-es-dotnet.workspace = true
+reman-pm-core.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+reman-core.workspace = true
+reman-test-support = { path = "../reman-test-support" }
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[lints]
+workspace = true

@@ -1,0 +1,4 @@
+[project]
+kind = "app"
+tag = "v{version}"
+latest = true

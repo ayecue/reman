@@ -1,0 +1,3 @@
+[repository.dotnet-tools]
+suite = "install"
+run = "dotnet tool restore"

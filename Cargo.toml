@@ -1,0 +1,93 @@
+[workspace]
+resolver = "3"
+members = ["apps/*", "libs/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.93"
+repository = "https://github.com/ayecue/reman"
+# Tests read the repository's fixtures; LICENSE links to the root license.
+include = ["/src/**/*", "/CHANGELOG.md", "/LICENSE"]
+
+[workspace.dependencies]
+# Path dependencies carry the workspace version, which `cargo package` writes into the packages. Crates name
+# reman-test-support in their dev-dependencies by path alone: a versioned dev-dependency on a crate that depends on them
+# would make a cycle that `cargo package --workspace` can't order.
+reman-cli = { version = "0.1.0", path = "apps/reman-cli" }
+reman-core = { version = "0.1.0", path = "libs/reman-core" }
+reman-es-core = { version = "0.1.0", path = "libs/reman-es-core" }
+reman-es-dotnet = { version = "0.1.0", path = "libs/reman-es-dotnet" }
+reman-es-rust = { version = "0.1.0", path = "libs/reman-es-rust" }
+reman-es-typescript = { version = "0.1.0", path = "libs/reman-es-typescript" }
+reman-host-core = { version = "0.1.0", path = "libs/reman-host-core" }
+reman-host-github = { version = "0.1.0", path = "libs/reman-host-github" }
+reman-pm-cargo = { version = "0.1.0", path = "libs/reman-pm-cargo" }
+reman-pm-core = { version = "0.1.0", path = "libs/reman-pm-core" }
+reman-pm-dotnet = { version = "0.1.0", path = "libs/reman-pm-dotnet" }
+reman-pm-npm = { version = "0.1.0", path = "libs/reman-pm-npm" }
+reman-pm-pnpm = { version = "0.1.0", path = "libs/reman-pm-pnpm" }
+reman-test-support = { version = "0.1.0", path = "libs/reman-test-support" }
+reman-vcs-core = { version = "0.1.0", path = "libs/reman-vcs-core" }
+reman-vcs-git = { version = "0.1.0", path = "libs/reman-vcs-git" }
+reman-worker = { version = "0.1.0", path = "libs/reman-worker" }
+reman-worker-client = { version = "0.1.0", path = "libs/reman-worker-client" }
+reman-worker-protocol = { version = "0.1.0", path = "libs/reman-worker-protocol" }
+
+duplex-core = "0.1.0"
+duplex-driver-stream = "0.1.0"
+typecast-binary = "0.1.0"
+typecast-core = "0.1.0"
+typedef-core = "0.1.0"
+
+anyhow = "1"
+cargo-lock = "11"
+clap = { version = "4.6", features = ["derive"] }
+gix = { version = "0.90", default-features = false, features = ["status", "revision", "sha1", "parallel"] }
+globset = "0.4"
+gray_matter = "0.3"
+ignore = "0.4"
+indexmap = { version = "2", features = ["serde"] }
+jiff = { version = "0.2.39", features = ["serde"] }
+jsonc-parser = { version = "0.34.0", features = ["cst"] }
+octocrab = { version = "0.54", default-features = false, features = ["default-client", "follow-redirect", "retry", "rustls", "rustls-ring", "timeout"] }
+pulldown-cmark = { version = "0.13.6", default-features = false }
+regex = "1"
+roxmltree = "0.21"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml_ng = "0.10"
+sha2 = "0.10"
+similar = "2"
+slug = "0.1"
+strum = { version = "0.27", features = ["derive"] }
+tempfile = "3"
+tokio = { version = "1", features = ["rt"] }
+
+toml = { version = "1", features = ["preserve_order"] }
+toml_edit = "0.25"
+# Reads HTTPS_PROXY, HTTP_PROXY, ALL_PROXY and NO_PROXY.
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Temporary until typeport 0.1.0 is published to crates.io.
+[patch.crates-io]
+duplex-core = { path = "../typeport/libs/duplex/rs/duplex-core" }
+duplex-driver-stream = { path = "../typeport/libs/duplex/rs/duplex-driver-stream" }
+typecast-binary = { path = "../typeport/libs/typecast/rs/typecast-binary" }
+typecast-core = { path = "../typeport/libs/typecast/rs/typecast-core" }
+typedef-core = { path = "../typeport/libs/typedef/rs/typedef-core" }

@@ -1,0 +1,324 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use anyhow::Result;
+use reman_es_core::{Scope, VersionSource};
+use reman_vcs_core::CommitId;
+
+use crate::changes::{Level, ReleaseRecord};
+use crate::diff::Diff;
+use crate::release::plan::{Change, Plan, VersionGroupConflict};
+use crate::repository::{Repository, Via};
+
+const SAMPLE_FILES: usize = 3;
+const SAMPLE_ORPHANS: usize = 5;
+
+#[derive(Debug, Default)]
+pub struct Report {
+    pub errors: Vec<String>,
+    pub notes: Vec<String>,
+}
+
+pub struct Check<'a> {
+    repository: &'a Repository,
+    report: Report,
+}
+
+impl<'a> Check<'a> {
+    pub fn run(repository: &'a Repository, base: Option<&str>) -> Result<Report> {
+        let mut check = Check {
+            repository,
+            report: Report::default(),
+        };
+
+        check.check_problems();
+        check.check_shipped_packages();
+        check.check_versions();
+        check.check_apps();
+        check.check_dev_packages();
+        check.check_development_workspaces();
+        check.check_changelogs();
+        check.check_changes(base)?;
+
+        Ok(check.report)
+    }
+
+    fn check_problems(&mut self) {
+        for problem in &self.repository.problems {
+            let list = if problem.error {
+                &mut self.report.errors
+            } else {
+                &mut self.report.notes
+            };
+
+            list.push(problem.message.clone());
+        }
+    }
+
+    fn check_shipped_packages(&mut self) {
+        for edge in &self.repository.edges {
+            let (from, to) = (
+                &self.repository.nodes[edge.from],
+                &self.repository.nodes[edge.to],
+            );
+
+            if edge.scope != Scope::Normal || !from.is_project() || to.is_project() {
+                continue;
+            }
+
+            let via = match &edge.via {
+                Via::Manifest => "its manifest".to_owned(),
+                Via::Reference(file) => file.display().to_string(),
+                Via::Uses => "`uses`".to_owned(),
+            };
+
+            self.report.errors.push(format!(
+                "{} ships {} ({via}), which has no [project]",
+                from.id, to.id
+            ));
+        }
+    }
+
+    fn check_versions(&mut self) {
+        for (_, node) in self.repository.projects() {
+            match &node.package.version {
+                None => self
+                    .report
+                    .errors
+                    .push(format!("{} has no version in its manifest", node.id)),
+                Some(version)
+                    if node.language.version_scheme().source() == VersionSource::Manifest
+                        && semver::Version::parse(version).is_err() =>
+                {
+                    self.report
+                        .errors
+                        .push(format!("{}: `{version}` is not a semver version", node.id));
+                }
+                Some(_) => {}
+            }
+        }
+    }
+
+    fn check_apps(&mut self) {
+        let mut tags = BTreeMap::<String, Vec<&str>>::new();
+        let mut latest = Vec::new();
+
+        for (index, node) in self.repository.projects() {
+            if node.is_release_target() {
+                tags.entry(self.repository.tag(index, "{version}"))
+                    .or_default()
+                    .push(node.id.as_str());
+            }
+
+            if node.project.as_ref().is_some_and(|project| project.latest) {
+                latest.push(node.id.as_str());
+            }
+        }
+
+        for (tag, ids) in tags.iter().filter(|(_, ids)| ids.len() > 1) {
+            self.report.errors.push(format!(
+                "released apps {} share the tag {tag}",
+                ids.join(" and ")
+            ));
+        }
+
+        if latest.len() > 1 {
+            self.report.errors.push(format!(
+                "only one project can be `latest`: {}",
+                latest.join(", ")
+            ));
+        }
+    }
+
+    fn check_dev_packages(&mut self) {
+        let ids = self
+            .repository
+            .nodes
+            .iter()
+            .filter(|node| !node.is_project())
+            .map(|node| node.id.as_str())
+            .collect::<Vec<_>>();
+
+        if !ids.is_empty() {
+            self.report.notes.push(format!(
+                "{} package(s) without a [project], never released: {}",
+                ids.len(),
+                ids.join(", ")
+            ));
+        }
+    }
+
+    fn check_development_workspaces(&mut self) {
+        for (_, node) in self.repository.projects() {
+            let workspace = &self.repository.workspaces[node.workspace];
+
+            if workspace.development {
+                self.report.errors.push(format!(
+                    "{} is a [project] in {}, a workspace for development only",
+                    node.id,
+                    workspace.path.display()
+                ));
+            }
+        }
+    }
+
+    fn check_changelogs(&mut self) {
+        for (_, node) in self.repository.projects() {
+            let path = node.changelog();
+
+            if !self.repository.root.join(&path).exists() {
+                self.report.errors.push(format!(
+                    "{} has no changelog {} (`reman init` writes one)",
+                    node.id,
+                    path.display()
+                ));
+            }
+        }
+    }
+
+    fn check_changes(&mut self, base: Option<&str>) -> Result<()> {
+        let folder = self.repository.changes();
+        let changes = folder.files().and_then(|files| {
+            files
+                .iter()
+                .map(|file| Change::resolve(self.repository, file))
+                .collect()
+        });
+        let changes: Vec<Change> = match changes {
+            Ok(changes) => changes,
+            Err(error) => {
+                self.report.errors.push(format!("{error:#}"));
+
+                return Ok(());
+            }
+        };
+
+        self.check_declared_versions(&changes, folder.record()?.as_ref());
+        self.check_version_groups(&changes, folder.record()?.as_ref());
+
+        let base = self.diff_base(base)?;
+        let diff = Diff::from_revision(self.repository, base.as_deref())?;
+
+        self.check_unnamed_projects(&diff, &changes);
+        self.check_orphans(&diff);
+
+        Ok(())
+    }
+
+    /// Use the last release as the base when it follows `base`, because its change files cover earlier commits.
+    fn diff_base(&self, base: Option<&str>) -> Result<Option<String>> {
+        let Some(base) = base.filter(|base| !base.is_empty()) else {
+            return Ok(None);
+        };
+        let release = Diff::find_release_base(self.repository)?;
+        let git = self.repository.open_checkout()?;
+
+        Ok(Some(if git.is_ancestor(base, &release)? {
+            release
+        } else {
+            git.resolve(base)?
+        }))
+    }
+
+    fn check_version_groups(&mut self, changes: &[Change], record: Option<&ReleaseRecord>) {
+        if let Err(error) = Plan::new(self.repository, changes, record)
+            && let Some(conflict) = error.downcast_ref::<VersionGroupConflict>()
+        {
+            self.report.errors.push(conflict.to_string());
+        }
+    }
+
+    fn check_declared_versions(&mut self, changes: &[Change], record: Option<&ReleaseRecord>) {
+        let mut levels = BTreeMap::<usize, Level>::new();
+
+        for (node, level) in changes.iter().flat_map(|change| &change.levels) {
+            let entry = levels.entry(*node).or_insert(Level::None);
+
+            *entry = (*entry).max(*level);
+        }
+
+        for (index, node) in self.repository.projects() {
+            if node.language.version_scheme().source() != VersionSource::History {
+                continue;
+            }
+
+            let Some(current) = &node.package.version else {
+                continue;
+            };
+            let previous = record
+                .and_then(|record| record.versions.get(&node.id))
+                .unwrap_or(current);
+            let Some(movement) = Level::compare_versions(previous, current) else {
+                continue;
+            };
+            let id = &node.id;
+            let error = match levels.get(&index).copied() {
+                Some(level) if level > Level::Patch && level != movement => {
+                    format!(
+                        "{id} is named `{level}`, but its version moved {previous} -> {current} ({movement})"
+                    )
+                }
+                Some(level) if level <= Level::Patch && movement > Level::Patch => {
+                    format!(
+                        "{id} moved {previous} -> {current}, a {movement} change, but is named `{level}`"
+                    )
+                }
+                None if movement > Level::Patch => {
+                    format!("{id} moved {previous} -> {current} but no change file names it")
+                }
+                _ => continue,
+            };
+
+            self.report.errors.push(error);
+        }
+    }
+
+    fn check_unnamed_projects(&mut self, diff: &Diff, changes: &[Change]) {
+        let projects_in_changes = changes
+            .iter()
+            .flat_map(|change| change.levels.iter().map(|(node, _)| *node))
+            .collect::<BTreeSet<_>>();
+
+        for (node, files) in &diff.release_files {
+            let id = &self.repository.nodes[*node].id;
+
+            if !self.repository.nodes[*node].is_project() || projects_in_changes.contains(node) {
+                continue;
+            }
+
+            let sample = files
+                .iter()
+                .take(SAMPLE_FILES)
+                .map(|file| file.display().to_string())
+                .collect::<Vec<_>>();
+            let more = match files.len().checked_sub(SAMPLE_FILES) {
+                Some(count) if count > 0 => format!(" and {count} more"),
+                _ => String::new(),
+            };
+
+            self.report.errors.push(format!(
+                "{id} changed since {} ({}{more}) but no change file names it (`reman change {id}:<level>`, `none` if it needs no release)",
+                CommitId::short(&diff.base),
+                sample.join(", "),
+            ));
+        }
+    }
+
+    fn check_orphans(&mut self, diff: &Diff) {
+        if diff.orphans.is_empty() {
+            return;
+        }
+
+        let sample = diff
+            .orphans
+            .iter()
+            .take(SAMPLE_ORPHANS)
+            .map(|file| file.display().to_string())
+            .collect::<Vec<_>>();
+
+        self.report.notes.push(format!(
+            "{} changed file(s) belong to no package: {}",
+            diff.orphans.len(),
+            sample.join(", ")
+        ));
+    }
+}

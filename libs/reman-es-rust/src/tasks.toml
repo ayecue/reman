@@ -1,0 +1,22 @@
+[workspace.rustfmt]
+suite = "lint"
+run = "cargo fmt {packages} --check"
+fix = "cargo fmt {packages}"
+select = { all = "--all", each = "-p {name}" }
+
+[workspace.clippy]
+suite = "lint"
+run = "cargo clippy {packages} --all-targets -- -D warnings"
+
+[workspace.unit]
+suite = "unit"
+run = "cargo nextest run {packages} --no-tests=warn --lib --bins"
+
+[workspace.doc]
+suite = "unit"
+run = "cargo test {packages} --doc"
+packages = "library"
+
+[workspace.integration]
+suite = "integration"
+run = "cargo nextest run {packages} --no-tests=warn --test '*'"

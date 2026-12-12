@@ -1,0 +1,42 @@
+[package]
+name = "reman-worker-test"
+description = "Workers for the tests of reman's workers: Rust, Cargo and an ecosystem versioned by its history, and a worker of a later protocol major"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-es-core.workspace = true
+reman-es-rust.workspace = true
+reman-pm-cargo.workspace = true
+reman-worker.workspace = true
+anyhow.workspace = true
+duplex-core.workspace = true
+duplex-driver-stream.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+toml.workspace = true
+typecast-binary.workspace = true
+typecast-core.workspace = true
+typedef-core.workspace = true
+
+[dev-dependencies]
+reman-core.workspace = true
+reman-pm-core.workspace = true
+reman-test-support = { path = "../reman-test-support" }
+reman-worker-client.workspace = true
+indexmap.workspace = true
+tempfile.workspace = true
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[lints]
+workspace = true

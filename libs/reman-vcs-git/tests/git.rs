@@ -1,0 +1,120 @@
+use std::path::{Path, PathBuf};
+
+use crate::support::create_histories;
+
+#[test]
+fn should_list_a_file_changed_in_a_commit_since_the_base() {
+    for (fixture, base) in create_histories() {
+        let files = fixture.open(fixture.root()).diff_paths(&base).unwrap();
+
+        assert_eq!(files, [PathBuf::from("changed.txt")], "{}", fixture.name());
+    }
+}
+
+#[test]
+fn should_list_each_untracked_file_of_a_new_folder() {
+    for (fixture, _) in create_histories() {
+        fixture
+            .write_file("new/a.txt", "a\n")
+            .write_file("new/inner/b.txt", "b\n");
+
+        let checkout = fixture.open(fixture.root());
+
+        let files = checkout.diff_paths(&checkout.head().unwrap()).unwrap();
+
+        assert_eq!(
+            files,
+            [PathBuf::from("new/a.txt"), PathBuf::from("new/inner/b.txt")],
+            "{}",
+            fixture.name()
+        );
+    }
+}
+
+#[test]
+fn should_not_list_a_file_changed_back_to_its_content_at_the_base() {
+    for (fixture, base) in create_histories() {
+        fixture.write_file("changed.txt", "first\n");
+
+        let files = fixture.open(fixture.root()).diff_paths(&base).unwrap();
+
+        assert!(files.is_empty(), "{}: {files:?}", fixture.name());
+    }
+}
+
+#[test]
+fn should_find_the_last_commit_changing_a_file() {
+    for (fixture, base) in create_histories() {
+        fixture.write_file("other.txt", "other\n").commit();
+
+        let commit = fixture
+            .open(fixture.root())
+            .last_commit_of(Path::new("kept.txt"))
+            .unwrap();
+
+        assert_eq!(commit, Some(base), "{}", fixture.name());
+    }
+}
+
+#[test]
+fn should_read_a_file_at_a_commit() {
+    for (fixture, base) in create_histories() {
+        let text = fixture
+            .open(fixture.root())
+            .show(&base, Path::new("changed.txt"))
+            .unwrap();
+
+        assert_eq!(text.as_deref(), Some("first\n"), "{}", fixture.name());
+    }
+}
+
+#[test]
+fn should_read_paths_relative_to_a_folder_inside_the_working_tree() {
+    for (fixture, base) in create_histories() {
+        fixture
+            .write_file("sub/inner.txt", "inner\n")
+            .commit()
+            .write_file("outside.txt", "outside\n");
+
+        let files = fixture
+            .open(&fixture.root().join("sub"))
+            .diff_paths(&base)
+            .unwrap();
+
+        assert_eq!(files, [PathBuf::from("inner.txt")], "{}", fixture.name());
+    }
+}
+
+#[test]
+fn should_resolve_a_revision_counted_back_from_head() {
+    for (fixture, base) in create_histories() {
+        let checkout = fixture.open(fixture.root());
+
+        let revision = checkout.resolve("HEAD~1").unwrap();
+
+        assert_eq!(revision, base, "{}", fixture.name());
+        assert!(
+            checkout.is_ancestor(&base, "HEAD").unwrap(),
+            "{}",
+            fixture.name()
+        );
+    }
+}
+
+#[test]
+fn should_list_the_uncommitted_files() {
+    for (fixture, _) in create_histories() {
+        fixture
+            .write_file("changed.txt", "third\n")
+            .write_file("added.txt", "added\n");
+
+        let files = fixture.open(fixture.root()).status().unwrap();
+
+        assert_eq!(
+            files,
+            [PathBuf::from("added.txt"), PathBuf::from("changed.txt")],
+            "{}",
+            fixture.name()
+        );
+    }
+}
