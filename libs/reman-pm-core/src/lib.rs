@@ -19,6 +19,25 @@ pub enum LockChange {
     Package(String),
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PublishCommand {
+    pub arguments: Vec<String>,
+    /// Set over the inherited environment.
+    pub variables: Vec<(String, String)>,
+}
+
+impl PublishCommand {
+    /// `NAME=value program arguments…`, the way a shell runs it.
+    pub fn format(&self) -> String {
+        self.variables
+            .iter()
+            .map(|(name, value)| format!("{name}={value}"))
+            .chain(self.arguments.iter().cloned())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+}
+
 pub trait PackageManager: PackageDiscovery {
     fn name(&self) -> &str;
 
@@ -54,7 +73,12 @@ pub trait Registry: Send + Sync {
     fn has_version(&self, http: &HttpClient, package: &Package, version: &str) -> Result<bool>;
 
     /// Runs in the workspace folder and uploads the packages, in the order of their dependencies.
-    fn publish_command(&self, packages: &[&Package]) -> Vec<String>;
+    fn publish_command(&self, packages: &[&Package]) -> PublishCommand;
+
+    /// Runs before the publish commands of a real upload from the workspace folder.
+    fn prepare_publish(&self, _workspace: &Path, _packages: &[&Package]) -> Result<()> {
+        Ok(())
+    }
 
     /// The time from which the registry accepts uploads again, when the publish command's stderr reports a rate limit.
     fn retry_time(&self, _stderr: &str) -> Option<SystemTime> {

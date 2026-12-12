@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 use anyhow::{Context, Result, bail};
 use reman_es_core::PathExt;
 use reman_host_core::{Release, RemoteRepository};
-use reman_pm_core::{HttpClient, Registry};
+use reman_pm_core::{HttpClient, PublishCommand, Registry};
 use reman_vcs_core::{Checkout, CommitId};
 use serde::Serialize;
 
@@ -219,14 +219,16 @@ impl<'a> Publisher<'a> {
         let workspace = &self.repository.workspaces[upload.workspace];
         let registry = upload.registry.name();
         let folder = workspace.path.to_slash();
+        let workspace_folder = self.repository.root.join(&workspace.path);
         let mut absent = self.find_absent(upload, log)?;
+        let mut is_prepared = false;
 
         while !absent.is_empty() {
             let packages = absent
                 .iter()
                 .map(|node| &self.repository.nodes[*node].package)
                 .collect::<Vec<_>>();
-            let arguments = upload.registry.publish_command(&packages);
+            let command = upload.registry.publish_command(&packages);
 
             writeln!(
                 log,
@@ -234,15 +236,22 @@ impl<'a> Publisher<'a> {
                 if self.options.dry_run { "would " } else { "" },
                 self.format_packages(&absent),
                 if folder.is_empty() { "." } else { &folder },
-                arguments.join(" ")
+                command.format()
             )?;
 
             if self.options.dry_run {
                 return Ok(());
             }
 
-            let (status, stderr) =
-                self.run_publish_command(&arguments, &self.repository.root.join(&workspace.path))?;
+            if !is_prepared {
+                upload
+                    .registry
+                    .prepare_publish(&workspace_folder, &packages)
+                    .with_context(|| format!("preparing the upload to {registry}"))?;
+                is_prepared = true;
+            }
+
+            let (status, stderr) = self.run_publish_command(&command, &workspace_folder)?;
 
             if status.success() {
                 return Ok(());
@@ -253,7 +262,7 @@ impl<'a> Publisher<'a> {
                 .retry_time(&stderr)
                 .filter(|_| !self.options.offline)
             else {
-                bail!("`{}` failed ({status})", arguments.join(" "));
+                bail!("`{}` failed ({status})", command.format());
             };
 
             writeln!(
@@ -331,13 +340,15 @@ impl<'a> Publisher<'a> {
     /// stderr reaches the terminal as it arrives and is also returned, for the registry to read a rate limit from.
     fn run_publish_command(
         &self,
-        arguments: &[String],
+        command: &PublishCommand,
         folder: &Path,
     ) -> Result<(ExitStatus, String)> {
+        let arguments = &command.arguments;
         let mut child = Command::new(&arguments[0])
             .args(&arguments[1..])
             .current_dir(folder)
             .envs(self.options.variables.file_variables())
+            .envs(command.variables.iter().cloned())
             .stderr(Stdio::piped())
             .spawn()
             .with_context(|| format!("running {}", arguments[0]))?;

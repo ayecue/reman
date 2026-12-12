@@ -1,7 +1,7 @@
 use std::time::{Duration, SystemTime};
 
 use reman_es_core::Package;
-use reman_pm_cargo::CratesIndex;
+use reman_pm_cargo::{CargoHome, CratesIndex};
 use reman_pm_core::{HttpClient, Registry};
 use reman_test_support::FileServer;
 
@@ -57,14 +57,17 @@ fn should_find_the_versions_the_index_lists() {
 }
 
 #[test]
-fn should_publish_the_packages_with_the_locked_dependencies() {
+fn should_publish_the_packages_with_the_locked_dependencies_in_a_target_folder_of_their_own() {
     let packages = [create_package("core"), create_package("app")];
+    let command = CratesIndex::CRATES_IO.publish_command(&packages.iter().collect::<Vec<_>>());
 
     assert_eq!(
-        CratesIndex::CRATES_IO
-            .publish_command(&packages.iter().collect::<Vec<_>>())
-            .join(" "),
+        command.arguments.join(" "),
         "cargo publish --locked --package core --package app"
+    );
+    assert_eq!(
+        command.variables,
+        [("CARGO_TARGET_DIR".to_owned(), "target/publish".to_owned())]
     );
     assert_eq!(
         CratesIndex::CRATES_IO.token_variables(),
@@ -96,4 +99,45 @@ fn should_read_no_retry_time_from_other_failures() {
     ] {
         assert_eq!(CratesIndex::CRATES_IO.retry_time(stderr), None, "{stderr}");
     }
+}
+
+#[test]
+fn should_remove_the_unpacked_local_registry_folders_of_the_published_versions_only() {
+    let cargo_home = tempfile::tempdir().unwrap();
+    let sources = cargo_home.path().join("registry/src");
+    let folders = [
+        "-51faa3f4ef1fb7a4/core-0.1.0",
+        "-51faa3f4ef1fb7a4/core-0.2.0",
+        "-51faa3f4ef1fb7a4/other-0.1.0",
+        "-a757ae4ed603f621/app-0.1.0",
+        "-a757ae4ed603f621/app-core-0.1.0",
+        "index.crates.io-1949cf8c6b5b557f/core-0.1.0",
+    ];
+
+    for folder in folders {
+        std::fs::create_dir_all(sources.join(folder).join("src")).unwrap();
+        std::fs::write(sources.join(folder).join("src/lib.rs"), "").unwrap();
+    }
+
+    let packages = [create_package("core"), create_package("app")];
+
+    CargoHome::new(cargo_home.path().to_owned())
+        .remove_unpacked_crates(&packages.iter().collect::<Vec<_>>())
+        .unwrap();
+
+    assert_eq!(
+        folders.map(|folder| sources.join(folder).exists()),
+        [false, true, true, false, true, true]
+    );
+}
+
+#[test]
+fn should_remove_no_unpacked_crates_without_a_registry_folder() {
+    let cargo_home = tempfile::tempdir().unwrap();
+
+    CargoHome::new(cargo_home.path().to_owned())
+        .remove_unpacked_crates(&[&create_package("core")])
+        .unwrap();
+
+    assert!(!cargo_home.path().join("registry").exists());
 }

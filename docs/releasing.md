@@ -43,13 +43,17 @@ reman's steps:
    tokens to `cargo publish` and the GitHub client through their environment, never on a command line, and prints none.
 3. **Push** the commit: the tag is created at HEAD through GitHub's API, so HEAD must be on GitHub.
 4. **Dry run:** `cargo reman release publish --dry-run --env-file .env`. It looks the 19 crates up on crates.io and
-   lists the `cargo publish --locked --package …` command of those it lacks, then the tag `v0.1.0` and the release
-   "reman-cli 0.1.0" (latest).
+   lists the `CARGO_TARGET_DIR=target/publish cargo publish --locked --package …` command of those it lacks, then the
+   tag `v0.1.0` and the release "reman-cli 0.1.0" (latest).
 5. **Publish:** `cargo reman release publish --env-file .env`. crates.io
    [limits new crates](https://crates.io/docs/rate-limits) to a burst of 5, then 1 per 10 minutes: past the burst,
    `cargo publish` stops with `429 Too Many Requests … Please try again after <date> GMT`, and reman waits until that
    time (plus 5 seconds), looks the crates up again and runs `cargo publish` for those crates.io lacks. Any other
-   failure stops it. The 19 new crates take about (19 − 5) × 10 = 140 minutes, plus the builds.
+   failure stops it. The 19 new crates take about (19 − 5) × 10 = 140 minutes, plus the builds. Before uploading,
+   reman removes the folders `cargo package` or an earlier publish unpacked for these crates at these versions under
+   `$CARGO_HOME/registry/src/-<hash>/` and empties `target/publish`, the `CARGO_TARGET_DIR` of `cargo publish`:
+   Cargo never refreshes those folders or builds for an unchanged version, so it would verify the crates against
+   stale sources.
 
 ## Trusted publishing afterwards
 

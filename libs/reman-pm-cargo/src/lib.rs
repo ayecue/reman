@@ -1,3 +1,4 @@
+mod cargo_home;
 mod lock;
 mod registry;
 mod workspace;
@@ -5,6 +6,7 @@ mod workspace;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
+pub use cargo_home::CargoHome;
 use lock::CargoLock;
 pub use registry::CratesIndex;
 use reman_es_core::{

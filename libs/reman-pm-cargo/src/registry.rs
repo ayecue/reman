@@ -1,9 +1,12 @@
 use std::borrow::Cow;
+use std::path::Path;
 use std::time::SystemTime;
 
 use anyhow::{Context, Result};
 use reman_es_core::Package;
-use reman_pm_core::{HttpClient, Registry};
+use reman_pm_core::{HttpClient, PublishCommand, Registry};
+
+use crate::CargoHome;
 
 pub struct CratesIndex {
     url: Cow<'static, str>,
@@ -13,6 +16,8 @@ impl CratesIndex {
     pub const CRATES_IO: CratesIndex = CratesIndex {
         url: Cow::Borrowed("https://index.crates.io"),
     };
+    /// Relative to the workspace folder, which `cargo publish` runs in.
+    const PUBLISH_TARGET: &str = "target/publish";
     const RESPONSE_BYTE_LIMIT: u64 = 64 << 20;
 
     pub fn new(url: &str) -> Self {
@@ -66,7 +71,8 @@ impl Registry for CratesIndex {
         Ok(false)
     }
 
-    fn publish_command(&self, packages: &[&Package]) -> Vec<String> {
+    /// Builds in a target folder of its own, so no earlier build of the packages stands in for their current sources.
+    fn publish_command(&self, packages: &[&Package]) -> PublishCommand {
         let mut arguments = ["cargo", "publish", "--locked"].map(str::to_owned).to_vec();
 
         for package in packages {
@@ -74,7 +80,28 @@ impl Registry for CratesIndex {
             arguments.push(package.name.clone());
         }
 
-        arguments
+        PublishCommand {
+            arguments,
+            variables: vec![(
+                "CARGO_TARGET_DIR".to_owned(),
+                Self::PUBLISH_TARGET.to_owned(),
+            )],
+        }
+    }
+
+    /// `cargo publish` verifies the packages against a local registry: without the unpacked sources and builds of an
+    /// earlier run, it compiles the current ones.
+    fn prepare_publish(&self, workspace: &Path, packages: &[&Package]) -> Result<()> {
+        CargoHome::find()?.remove_unpacked_crates(packages)?;
+
+        let target = workspace.join(Self::PUBLISH_TARGET);
+
+        if target.exists() {
+            std::fs::remove_dir_all(&target)
+                .with_context(|| format!("removing {}", target.display()))?;
+        }
+
+        Ok(())
     }
 
     /// crates.io accepts a burst of new crates, then one per period (https://crates.io/docs/rate-limits); past it,

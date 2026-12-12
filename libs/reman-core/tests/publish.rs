@@ -25,7 +25,7 @@ fn should_list_the_packages_to_upload_in_a_dry_run() {
 
     assert!(
         log.contains(
-            "would upload to crates.io: core 0.1.0, left 0.1.0, app 0.1.0\n  in rs: cargo publish --locked --package core --package left --package app\n"
+            "would upload to crates.io: core 0.1.0, left 0.1.0, app 0.1.0\n  in rs: CARGO_TARGET_DIR=target/publish cargo publish --locked --package core --package left --package app\n"
         ),
         "the private right is no upload: {log}"
     );

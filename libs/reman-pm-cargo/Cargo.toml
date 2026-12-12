@@ -27,6 +27,7 @@ toml_edit.workspace = true
 [dev-dependencies]
 reman-core.workspace = true
 reman-test-support = { path = "../reman-test-support" }
+tempfile.workspace = true
 
 [[test]]
 name = "main"
