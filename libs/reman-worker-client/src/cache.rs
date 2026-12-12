@@ -30,7 +30,8 @@ impl PluginCache {
             "macos" => home()?.join("Library").join("Caches"),
             "windows" => folder("LOCALAPPDATA")
                 .context("LOCALAPPDATA is not set, so reman finds no cache folder")?,
-            _ => match folder("XDG_CACHE_HOME").filter(|path| path.is_absolute()) {
+            // An XDG path is absolute when it starts with `/`; `is_absolute` would also need a drive on a Windows host.
+            _ => match folder("XDG_CACHE_HOME").filter(|path| path.has_root()) {
                 Some(path) => path,
                 None => home()?.join(".cache"),
             },

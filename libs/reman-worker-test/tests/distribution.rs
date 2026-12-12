@@ -20,7 +20,9 @@ fn should_install_the_locked_binary_and_run_it_as_the_plugin() {
     let path = fixture
         .cache
         .path()
-        .join("plugins/test/0.1.0")
+        .join("plugins")
+        .join("test")
+        .join("0.1.0")
         .join(PluginStore::host_target())
         .join(DistributionFixture::BINARY);
 
