@@ -55,7 +55,7 @@ fn should_report_a_raise_that_another_merged_pull_request_made_stale() {
     Fixture::apply(&fixture.repository());
     fixture.commit();
 
-    let merge_base = fixture.head();
+    let main_head = fixture.head();
 
     fixture
         .write_file("rs/core/src/b.rs", "")
@@ -64,12 +64,12 @@ fn should_report_a_raise_that_another_merged_pull_request_made_stale() {
 
     let stale = |id: &str| {
         format!(
-            "{id} is 0.1.1, expected 0.1.2: {merge_base} records 0.1.1 and the branch's changes raise it `patch`; run `reman release prepare` on top of {merge_base}"
+            "{id} is 0.1.1, expected 0.1.2: {main_head} records 0.1.1 and the branch's changes raise it `patch`; run `reman release prepare` on top of {main_head}"
         )
     };
 
     assert_eq!(
-        check(&fixture, &merge_base),
+        check(&fixture, &main_head),
         [
             stale("rs/app"),
             stale("rs/core"),
@@ -83,7 +83,7 @@ fn should_report_a_raise_that_another_merged_pull_request_made_stale() {
     Fixture::apply(&fixture.repository());
     fixture.commit();
 
-    assert_eq!(check(&fixture, &merge_base), Vec::<String>::new());
+    assert_eq!(check(&fixture, &main_head), Vec::<String>::new());
     assert!(
         fixture
             .read("rs/core/Cargo.toml")
