@@ -16,9 +16,8 @@ impl CargoWorkspace {
         let manifest = CargoManifest::read(root, folder)?;
         let Some(table) = manifest.workspace() else {
             bail!(
-                "{}/{} has no [workspace]",
-                folder.display(),
-                CargoManifest::FILE_NAME
+                "{} has no [workspace]",
+                folder.join(CargoManifest::FILE_NAME).to_slash()
             );
         };
 

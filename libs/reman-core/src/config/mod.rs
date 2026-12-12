@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail};
 use indexmap::IndexMap;
-use reman_es_core::FileTree;
+use reman_es_core::{FileTree, PathExt};
 pub use reman_es_core::{PackageFilter, Select, TaskTable};
 use serde::{Deserialize, Serialize};
 pub use settings::{ProjectBase, ProjectSettings, Setting};
@@ -196,7 +196,7 @@ impl File {
         let text =
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
 
-        Self::parse(&text, path)
+        Self::parse(&text, &path.display().to_string())
     }
 
     pub fn read_all(
@@ -208,21 +208,25 @@ impl File {
         let mut files = BTreeMap::new();
 
         for path in tree.files(Path::new(""), is_file) {
-            let file = File::read(&tree.root().join(&path))?;
+            let text = std::fs::read_to_string(tree.root().join(&path))
+                .with_context(|| format!("reading {}", path.to_slash()))?;
+            let file = File::parse(&text, &path.to_slash())?;
 
             files.insert(folder(&path), (path, file));
         }
 
         for (path, text) in overlay.iter().filter(|(path, _)| is_file(path)) {
-            files.insert(folder(path), (path.clone(), File::parse(text, path)?));
+            files.insert(
+                folder(path),
+                (path.clone(), File::parse(text, &path.to_slash())?),
+            );
         }
 
         Ok(files)
     }
 
-    pub fn parse(text: &str, path: &Path) -> Result<Self> {
-        toml::from_str(text)
-            .with_context(|| format!("{} is not a valid reman.toml", path.display()))
+    pub fn parse(text: &str, origin: &str) -> Result<Self> {
+        toml::from_str(text).with_context(|| format!("{origin} is not a valid reman.toml"))
     }
 
     pub fn render(&self) -> Result<String> {

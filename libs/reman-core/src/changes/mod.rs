@@ -13,6 +13,7 @@ use gray_matter::{Matter, Pod};
 use indexmap::IndexMap;
 pub use level::Level;
 pub use record::ReleaseRecord;
+use reman_es_core::PathExt;
 
 #[derive(Clone, Debug)]
 pub struct ChangeFile {
@@ -25,25 +26,25 @@ impl ChangeFile {
     pub fn parse(path: &Path, text: &str) -> Result<Self> {
         let entity = Matter::<YAML>::new()
             .parse::<Pod>(text)
-            .map_err(|error| anyhow!("{}: {error}", path.display()))?;
+            .map_err(|error| anyhow!("{}: {error}", path.to_slash()))?;
 
         if entity.data.is_none() {
             bail!(
                 "{}: a change file starts with its projects between `---` lines",
-                path.display()
+                path.to_slash()
             );
         }
 
         let levels: IndexMap<String, Level> = serde_yaml_ng::from_str(&entity.matter)
-            .with_context(|| format!("{}: the project list", path.display()))?;
+            .with_context(|| format!("{}: the project list", path.to_slash()))?;
         let note = entity.content.trim().to_owned();
 
         if levels.is_empty() {
-            bail!("{}: names no project", path.display());
+            bail!("{}: names no project", path.to_slash());
         }
 
         if note.is_empty() && levels.values().any(|level| *level != Level::None) {
-            bail!("{}: a change that releases needs a note", path.display());
+            bail!("{}: a change that releases needs a note", path.to_slash());
         }
 
         Ok(ChangeFile {

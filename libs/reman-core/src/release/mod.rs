@@ -12,7 +12,7 @@ use jiff::civil::Date;
 use lock::HistoryLock;
 use plan::{Plan, Release};
 pub use publish::{Publication, PublishOptions, Publisher};
-use reman_es_core::{VersionChange, VersionSource};
+use reman_es_core::{PathExt, VersionChange, VersionSource};
 pub use variables::VariableTable;
 
 use crate::changes::ReleaseRecord;
@@ -55,7 +55,7 @@ impl Preparation {
             let text = preparation
                 .edits
                 .read(change)?
-                .with_context(|| format!("{} is missing", change.display()))?;
+                .with_context(|| format!("{} is missing", change.to_slash()))?;
             let name = change.file_name().context("a change file has a name")?;
 
             preparation.edits.write(&release_folder.join(name), text);

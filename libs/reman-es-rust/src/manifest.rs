@@ -45,7 +45,7 @@ impl CargoManifest {
         let name = package.get("name").and_then(Value::as_str);
 
         name.map(Some)
-            .with_context(|| format!("{}: [package] without a name", self.folder.display()))
+            .with_context(|| format!("{}: [package] without a name", self.folder.to_slash()))
     }
 
     pub fn version(&self, workspace_version: Option<&str>) -> Option<String> {

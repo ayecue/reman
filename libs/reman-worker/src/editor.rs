@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use reman_es_core::{FileEditor, FileTree};
+use reman_es_core::{FileEditor, FileTree, PathExt};
 
 pub struct WorkerEditor<'a> {
     pub root: &'a Path,
@@ -29,7 +29,7 @@ impl FileEditor for WorkerEditor<'_> {
 
         std::fs::read_to_string(&absolute)
             .map(Some)
-            .with_context(|| format!("reading {}", path.display()))
+            .with_context(|| format!("reading {}", path.to_slash()))
     }
 
     fn write(&mut self, path: &Path, text: String) {

@@ -26,12 +26,12 @@ impl<'input> MsBuildFile<'input> {
 
     pub fn read(root: &Path, path: &Path) -> Result<String> {
         std::fs::read_to_string(root.join(path))
-            .with_context(|| format!("reading {}", path.display()))
+            .with_context(|| format!("reading {}", path.to_slash()))
     }
 
     pub fn parse(text: &'input str, path: &Path) -> Result<Self> {
         let document =
-            Document::parse(text).with_context(|| format!("parsing {}", path.display()))?;
+            Document::parse(text).with_context(|| format!("parsing {}", path.to_slash()))?;
 
         Ok(MsBuildFile { text, document })
     }

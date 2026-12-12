@@ -27,6 +27,7 @@ workers = ["dep:reman-worker-client"]
 
 [dependencies]
 reman-core.workspace = true
+reman-es-core.workspace = true
 reman-es-dotnet = { workspace = true, optional = true }
 reman-es-rust = { workspace = true, optional = true }
 reman-es-typescript = { workspace = true, optional = true }

@@ -13,7 +13,7 @@ pub struct Environment {
 
 impl Environment {
     pub fn load(root: &Path) -> Result<Self> {
-        let path = root.join(".cargo/config.toml");
+        let path = root.join(".cargo").join("config.toml");
 
         if !path.exists() {
             return Ok(Environment::default());

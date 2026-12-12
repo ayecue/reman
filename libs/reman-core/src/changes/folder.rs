@@ -65,7 +65,7 @@ impl<'a> ChangeFolder<'a> {
 
         for path in Self::read_change_files(&self.repository.root, &self.next_release_path())? {
             let text = std::fs::read_to_string(self.repository.root.join(&path))
-                .with_context(|| format!("reading {}", path.display()))?;
+                .with_context(|| format!("reading {}", path.to_slash()))?;
 
             files.push(ChangeFile::parse(&path, &text)?);
         }

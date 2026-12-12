@@ -2,7 +2,9 @@ mod manifest;
 
 use anyhow::{Context, Result};
 pub use manifest::PackageJson;
-use reman_es_core::{DefaultTaskTable, Ecosystem, FileEditor, VersionChange, VersionScheme};
+use reman_es_core::{
+    DefaultTaskTable, Ecosystem, FileEditor, PathExt, VersionChange, VersionScheme,
+};
 
 pub struct Typescript;
 
@@ -34,9 +36,9 @@ impl VersionScheme for Typescript {
             let manifest = change.package.path.join(PackageJson::FILE_NAME);
             let text = edits
                 .read(&manifest)?
-                .with_context(|| format!("{} is missing", manifest.display()))?;
+                .with_context(|| format!("{} is missing", manifest.to_slash()))?;
             let text = PackageJson::replace_version(&text, change.previous, change.version)
-                .with_context(|| manifest.display().to_string())?;
+                .with_context(|| manifest.to_slash())?;
 
             edits.write(&manifest, text);
         }

@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
-use reman_es_core::Ecosystem;
+use reman_es_core::{Ecosystem, PathExt};
 use reman_pm_core::PackageManager;
 
 use crate::plugin::Plugin;
@@ -174,7 +174,7 @@ impl LanguageRegistry {
         } else {
             for manager in &managers {
                 if manager.detect(root, workspace).with_context(|| {
-                    format!("detecting {} in {}", manager.name(), workspace.display())
+                    format!("detecting {} in {}", manager.name(), workspace.to_slash())
                 })? {
                     matches.push(*manager);
                 }
@@ -186,12 +186,12 @@ impl LanguageRegistry {
             [] if managers.is_empty() => bail!("{language} has no registered package manager"),
             [] => bail!(
                 "no package manager of {language} detected in {}: set `package-manager` in [languages.{language}] ({})",
-                workspace.display(),
+                workspace.to_slash(),
                 names()
             ),
             _ => bail!(
                 "{} is a workspace of both {}: set `package-manager` in [languages.{language}]",
-                workspace.display(),
+                workspace.to_slash(),
                 matches
                     .iter()
                     .map(|manager| manager.name())

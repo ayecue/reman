@@ -50,7 +50,7 @@ impl<'a> Publisher<'a> {
         let Some(record) = folder.record()? else {
             bail!(
                 "no {} yet: prepare a release first",
-                folder.record_path().display()
+                folder.record_path().to_slash()
             );
         };
         let host_repository = match repository.host() {

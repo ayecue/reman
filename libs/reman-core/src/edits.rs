@@ -45,7 +45,7 @@ impl EditTable {
 
                 std::fs::read_to_string(&absolute)
                     .map(Some)
-                    .with_context(|| format!("reading {}", path.display()))
+                    .with_context(|| format!("reading {}", path.to_slash()))
             }
         }
     }
@@ -113,10 +113,7 @@ impl EditTable {
             print!("{}", self.diff()?);
             println!("(dry run: nothing written)");
         } else {
-            let paths = self
-                .paths()
-                .map(|path| path.display().to_string())
-                .collect::<Vec<_>>();
+            let paths = self.paths().map(|path| path.to_slash()).collect::<Vec<_>>();
 
             self.apply()?;
             println!("wrote {}", paths.join(", "));
@@ -136,12 +133,12 @@ impl EditTable {
                     }
 
                     std::fs::write(&absolute, text)
-                        .with_context(|| format!("writing {}", path.display()))?;
+                        .with_context(|| format!("writing {}", path.to_slash()))?;
                 }
                 Edit::Delete => {
                     if absolute.exists() {
                         std::fs::remove_file(&absolute)
-                            .with_context(|| format!("deleting {}", path.display()))?;
+                            .with_context(|| format!("deleting {}", path.to_slash()))?;
                     }
                 }
             }

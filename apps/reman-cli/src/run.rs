@@ -15,6 +15,7 @@ use reman_core::repository::Repository;
 use reman_core::show::{GraphFormat, GraphView, ProjectView};
 use reman_core::tasks::{self, Mode, RunOptions, Selection};
 use reman_core::{Reman, RemanBuilder};
+use reman_es_core::PathExt;
 
 #[cfg(feature = "workers")]
 use super::PluginsCommand;
@@ -268,7 +269,7 @@ impl Command {
                 let mut report = |update: &LockUpdate| {
                     println!(
                         "{}: {}",
-                        update.workspace.display(),
+                        update.workspace.to_slash(),
                         update.arguments.join(" ")
                     );
                 };

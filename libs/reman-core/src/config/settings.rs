@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
+use reman_es_core::PathExt;
 
 use super::{Kind, ProjectDefaultTable, ProjectTable};
 
@@ -83,18 +84,18 @@ impl ProjectBase {
             (Kind::App, release) => release.unwrap_or(true),
             (_, Some(true)) => bail!(
                 "{}: only apps are released (`release = true` on a {})",
-                origin.display(),
+                origin.to_slash(),
                 project.kind
             ),
             (_, _) => false,
         };
 
         if project.latest && !release {
-            bail!("{}: `latest` needs a released app", origin.display());
+            bail!("{}: `latest` needs a released app", origin.to_slash());
         }
 
         if project.tag.is_some() && !release {
-            bail!("{}: `tag` needs a released app", origin.display());
+            bail!("{}: `tag` needs a released app", origin.to_slash());
         }
 
         Ok(ProjectSettings {

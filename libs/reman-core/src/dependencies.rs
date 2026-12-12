@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
+use reman_es_core::PathExt;
 use reman_pm_core::PackageManager;
 use semver::Version;
 
@@ -59,13 +60,13 @@ impl DependencyVersionTable {
                 }
 
                 let text = std::fs::read_to_string(&path)
-                    .with_context(|| format!("reading {}", lock.display()))?;
+                    .with_context(|| format!("reading {}", lock.to_slash()))?;
 
                 managers.insert(lock.clone(), Arc::clone(manager));
 
                 for package in files
                     .parse_registry_packages(&text)
-                    .with_context(|| format!("parsing {}", lock.display()))?
+                    .with_context(|| format!("parsing {}", lock.to_slash()))?
                 {
                     let key = Self::to_compatibility_key(&package.version);
                     let drift = packages
@@ -115,7 +116,7 @@ impl DependencyVersionTable {
                 continue;
             };
             let text = std::fs::read_to_string(root.join(&lock))
-                .with_context(|| format!("reading {}", lock.display()))?;
+                .with_context(|| format!("reading {}", lock.to_slash()))?;
             let depth = depths.get(&lock).copied().unwrap_or_default();
 
             if let Some(arguments) = files.update_command(&text, &packages, depth)? {
@@ -181,10 +182,7 @@ impl VersionDrift {
             .versions
             .iter()
             .map(|(version, locks)| {
-                let locks: Vec<String> = locks
-                    .iter()
-                    .map(|lock| lock.display().to_string())
-                    .collect();
+                let locks: Vec<String> = locks.iter().map(|lock| lock.to_slash()).collect();
 
                 format!("{version} ({})", locks.join(", "))
             })
@@ -241,7 +239,7 @@ impl<'a> DependencyUpdate<'a> {
                     anyhow::bail!(
                         "`{}` failed in {}",
                         update.arguments.join(" "),
-                        update.workspace.display()
+                        update.workspace.to_slash()
                     );
                 }
             }

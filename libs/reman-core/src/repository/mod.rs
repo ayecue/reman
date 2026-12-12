@@ -125,15 +125,15 @@ impl Repository {
 
         for (folder, (path, file)) in &files {
             if file.repository.is_some() {
-                bail!("{}: only the root declares [repository]", path.display());
+                bail!("{}: only the root declares [repository]", path.to_slash());
             }
 
             if !file.languages.is_empty() {
-                bail!("{}: only the root declares [languages]", path.display());
+                bail!("{}: only the root declares [languages]", path.to_slash());
             }
 
             if !file.plugins.is_empty() {
-                bail!("{}: only the root declares [plugins]", path.display());
+                bail!("{}: only the root declares [plugins]", path.to_slash());
             }
 
             Self::check_task_languages(reman, &file.tasks, path)?;
@@ -175,9 +175,9 @@ impl Repository {
                 if let Some(other) = by_path.get(&package.path) {
                     bail!(
                         "{} is a package of both {} and {}",
-                        package.path.display(),
-                        workspaces[nodes[*other].workspace].path.display(),
-                        workspace.path.display()
+                        package.path.to_slash(),
+                        workspaces[nodes[*other].workspace].path.to_slash(),
+                        workspace.path.to_slash()
                     );
                 }
 
@@ -218,12 +218,12 @@ impl Repository {
             .filter(|(folder, (_, file))| file.project.is_some() && !by_path.contains_key(*folder))
             .map(|(folder, (path, _))| {
                 Problem::create_error(match Workspace::find_closest(&workspaces, folder) {
-                    None => format!("{}: a [project] outside every [workspace]", path.display()),
+                    None => format!("{}: a [project] outside every [workspace]", path.to_slash()),
                     Some(workspace) => format!(
                         "{}: no package of the {} workspace {} lives here",
-                        path.display(),
+                        path.to_slash(),
                         workspaces[workspace].language,
-                        workspaces[workspace].path.display()
+                        workspaces[workspace].path.to_slash()
                     ),
                 })
             })
@@ -343,7 +343,7 @@ impl Repository {
         let language = reman
             .languages()
             .find(&workspace.language)
-            .with_context(|| path.display().to_string())?;
+            .with_context(|| path.to_slash())?;
         let setting = languages
             .get(&language)
             .and_then(|table| table.package_manager.as_deref());
@@ -409,7 +409,7 @@ impl Repository {
                 reman
                     .languages()
                     .find(name)
-                    .with_context(|| format!("{}: [tasks.{key}]", origin.display()))?;
+                    .with_context(|| format!("{}: [tasks.{key}]", origin.to_slash()))?;
             }
         }
 

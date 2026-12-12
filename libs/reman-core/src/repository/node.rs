@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use anyhow::{Result, bail};
 use indexmap::IndexMap;
-use reman_es_core::{DefaultTaskTable, Package, PackageDiscovery};
+use reman_es_core::{DefaultTaskTable, Package, PackageDiscovery, PathExt};
 use reman_pm_core::{LockFileHandler, PackageManager};
 
 use crate::config::{ProjectBase, ProjectSettings, TaskTable};
@@ -37,7 +37,7 @@ impl Workspace {
             (None, Some(discovery)) => Ok(discovery),
             (None, None) => bail!(
                 "{}: {} needs a package manager",
-                self.path.display(),
+                self.path.to_slash(),
                 self.language
             ),
         }

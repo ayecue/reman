@@ -91,10 +91,10 @@ impl<'a> ManifestTable<'a> {
             let text = self
                 .edits
                 .read(path)?
-                .with_context(|| format!("{} is missing", path.display()))?;
+                .with_context(|| format!("{} is missing", path.to_slash()))?;
             let document = text
                 .parse()
-                .with_context(|| format!("parsing {}", path.display()))?;
+                .with_context(|| format!("parsing {}", path.to_slash()))?;
 
             self.documents.insert(path.to_owned(), (text, document));
         }
@@ -122,7 +122,7 @@ impl<'a> ManifestTable<'a> {
             if !folder.pop() {
                 bail!(
                     "{} inherits a version without a workspace",
-                    package.display()
+                    package.to_slash()
                 );
             }
         }
@@ -212,7 +212,7 @@ impl<'a> ManifestTable<'a> {
                     .with_context(|| {
                         format!(
                             "{}: the requirement of `{package_name}`",
-                            manifest.display()
+                            manifest.to_slash()
                         )
                     })?;
                 let decor = version_value.decor().clone();

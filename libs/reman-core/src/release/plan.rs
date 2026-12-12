@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
-use reman_es_core::VersionSource;
+use reman_es_core::{PathExt, VersionSource};
 
 use crate::changes::{ChangeFile, Level, ReleaseRecord};
 use crate::repository::Repository;
@@ -51,12 +51,12 @@ impl Change {
         for (name, level) in &file.levels {
             let node = repository
                 .resolve(name)
-                .with_context(|| file.path.display().to_string())?;
+                .with_context(|| file.path.to_slash())?;
 
             if !repository.nodes[node].is_project() {
                 bail!(
                     "{}: {} has no [project] (dev and test packages are never released)",
-                    file.path.display(),
+                    file.path.to_slash(),
                     repository.nodes[node].id
                 );
             }
@@ -348,14 +348,14 @@ impl Release {
 impl Note {
     fn reason(&self, repository: &Repository) -> String {
         match self.through.as_slice() {
-            [] => format!("{} ({})", self.change.display(), self.level),
+            [] => format!("{} ({})", self.change.to_slash(), self.level),
             through => {
                 let names = through
                     .iter()
                     .map(|node| repository.display_name(*node))
                     .collect::<Vec<_>>();
 
-                format!("{} through {}", self.change.display(), names.join(", "))
+                format!("{} through {}", self.change.to_slash(), names.join(", "))
             }
         }
     }

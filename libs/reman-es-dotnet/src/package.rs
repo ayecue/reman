@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use reman_es_core::{FileTree, Package, Scope};
+use reman_es_core::{FileTree, Package, PathExt, Scope};
 
 use super::msbuild::MsBuildFile;
 use super::properties::FolderPropertyTable;
@@ -118,6 +118,6 @@ impl PackageFolder {
                 .map(|name| name.to_string_lossy().into_owned()),
         };
 
-        name.with_context(|| format!("{} has no name", self.path.display()))
+        name.with_context(|| format!("{} has no name", self.path.to_slash()))
     }
 }

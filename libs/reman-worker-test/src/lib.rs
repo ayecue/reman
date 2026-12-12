@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use reman_es_core::{
-    DefaultTaskTable, Ecosystem, FileEditor, FileTree, Package, PackageDiscovery, VersionChange,
-    VersionScheme, VersionSource,
+    DefaultTaskTable, Ecosystem, FileEditor, FileTree, Package, PackageDiscovery, PathExt,
+    VersionChange, VersionScheme, VersionSource,
 };
 
 pub struct HistoryFake;
@@ -15,7 +15,7 @@ impl HistoryFake {
     fn read_manifest(root: &Path, package: &Package) -> Result<toml::Table> {
         let path = package.path.join(Self::MANIFEST);
         let text = std::fs::read_to_string(root.join(&path))
-            .with_context(|| format!("reading {}", path.display()))?;
+            .with_context(|| format!("reading {}", path.to_slash()))?;
 
         Ok(toml::from_str(&text)?)
     }
@@ -66,7 +66,7 @@ impl PackageDiscovery for HistoryFake {
         assert!(
             !workspace.ends_with("crash"),
             "the history ecosystem stops at the workspace {}",
-            workspace.display()
+            workspace.to_slash()
         );
 
         let mut packages = Vec::new();

@@ -2574,6 +2574,7 @@ dependencies = [
  "clap",
  "jiff",
  "reman-core",
+ "reman-es-core",
  "reman-es-dotnet",
  "reman-es-rust",
  "reman-es-typescript",

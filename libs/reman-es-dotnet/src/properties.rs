@@ -62,7 +62,7 @@ impl FolderPropertyTable {
         });
 
         if depth > IMPORT_DEPTH {
-            bail!("{}: imports nest past the depth limit", props.display());
+            bail!("{}: imports nest past the depth limit", props.to_slash());
         }
 
         let text = MsBuildFile::read(root, props)?;

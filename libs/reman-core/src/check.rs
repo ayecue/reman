@@ -67,7 +67,7 @@ impl<'a> Check<'a> {
 
             let via = match &edge.via {
                 Via::Manifest => "its manifest".to_owned(),
-                Via::Reference(file) => file.display().to_string(),
+                Via::Reference(file) => file.to_slash(),
                 Via::Uses => "`uses`".to_owned(),
             };
 
@@ -155,7 +155,7 @@ impl<'a> Check<'a> {
                 self.report.errors.push(format!(
                     "{} is a [project] in {}, a workspace for development only",
                     node.id,
-                    workspace.path.display()
+                    workspace.path.to_slash()
                 ));
             }
         }
@@ -288,7 +288,7 @@ impl<'a> Check<'a> {
             let sample = files
                 .iter()
                 .take(SAMPLE_FILES)
-                .map(|file| file.display().to_string())
+                .map(|file| file.to_slash())
                 .collect::<Vec<_>>();
             let more = match files.len().checked_sub(SAMPLE_FILES) {
                 Some(count) if count > 0 => format!(" and {count} more"),
@@ -312,7 +312,7 @@ impl<'a> Check<'a> {
             .orphans
             .iter()
             .take(SAMPLE_ORPHANS)
-            .map(|file| file.display().to_string())
+            .map(|file| file.to_slash())
             .collect::<Vec<_>>();
 
         self.report.notes.push(format!(

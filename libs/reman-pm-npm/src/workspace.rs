@@ -22,7 +22,7 @@ impl NpmWorkspace {
                 .context("`workspaces` without `packages`")?,
             _ => anyhow::bail!(
                 "{} has no `workspaces`",
-                folder.join(PackageJson::FILE_NAME).display()
+                folder.join(PackageJson::FILE_NAME).to_slash()
             ),
         };
 
