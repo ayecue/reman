@@ -1,0 +1,60 @@
+use crate::support::GitFixture;
+
+#[test]
+fn should_fail_a_pull_request_whose_raise_another_merged_pull_request_made_stale() {
+    let fixture = GitFixture::create_pull_request_workspace();
+
+    fixture.git(&["switch", "--quiet", "-c", "a"]);
+    fixture.commit_core_change("a");
+    fixture.git(&["switch", "--quiet", "-c", "b", "main"]);
+    fixture.commit_core_change("b");
+
+    let check = fixture.reman(&["check", "--base", "main"]);
+
+    assert!(check.is_success, "{}{}", check.stdout, check.stderr);
+
+    fixture.git(&["switch", "--quiet", "main"]);
+    fixture.git(&["merge", "--quiet", "--ff-only", "a"]);
+    fixture.git(&["switch", "--quiet", "b"]);
+
+    let behind = fixture.reman(&["check", "--base", "main"]);
+
+    assert!(!behind.is_success);
+    assert!(
+        behind
+            .stdout
+            .contains("error: the branch is not up to date with main: its head ")
+            && behind.stdout.contains(
+                " is not in the branch's history; rebase the branch onto main or merge main into it"
+            ),
+        "{}",
+        behind.stdout
+    );
+
+    // The rebase takes B's side of the conflicting changelogs, with B's stale raise of core 0.1.0 -> 0.1.1.
+    fixture.git(&["rebase", "--quiet", "-X", "theirs", "main"]);
+
+    let stale = fixture.reman(&["check", "--base", "main"]);
+
+    assert!(!stale.is_success);
+    assert!(
+        stale.stdout.contains(
+            "error: rs/core is 0.1.1, expected 0.1.2: main records 0.1.1 and the branch's changes raise it `patch`; run `reman release prepare` on top of main\n"
+        ) && stale.stdout.contains("error: rs/app is 0.1.1, expected 0.1.2: "),
+        "{}",
+        stale.stdout
+    );
+
+    fixture.git(&["reset", "--quiet", "--hard", "HEAD~1"]);
+    fixture.prepare();
+
+    let redone = fixture.reman(&["check", "--base", "main"]);
+
+    assert!(redone.is_success, "{}{}", redone.stdout, redone.stderr);
+    assert!(
+        fixture
+            .read("rs/core/Cargo.toml")
+            .contains("version = \"0.1.2\"")
+    );
+    assert!(fixture.read("rs/app/CHANGELOG.md").contains("## 0.1.2 · 2026-02-02\n\n### Patch changes\n\n- core: b\n\n## 0.1.1 · 2026-02-02\n\n### Patch changes\n\n- core: a\n"));
+}

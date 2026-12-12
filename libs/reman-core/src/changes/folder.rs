@@ -4,6 +4,7 @@ use anyhow::{Context, Result, bail};
 use indexmap::IndexMap;
 use jiff::civil::Date;
 use reman_es_core::PathExt;
+use reman_vcs_core::Checkout;
 
 use super::{ChangeFile, Level, ReleaseRecord};
 use crate::edits::EditTable;
@@ -66,6 +67,42 @@ impl<'a> ChangeFolder<'a> {
         for path in Self::read_change_files(&self.repository.root, &self.next_release_path())? {
             let text = std::fs::read_to_string(self.repository.root.join(&path))
                 .with_context(|| format!("reading {}", path.to_slash()))?;
+
+            files.push(ChangeFile::parse(&path, &text)?);
+        }
+
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+
+        Ok(files)
+    }
+
+    /// The change files that release folders have and `base` lacks: the ones `release prepare` consumed since `base`.
+    pub fn released_files_since(&self, git: &dyn Checkout, base: &str) -> Result<Vec<ChangeFile>> {
+        let mut files = Vec::new();
+
+        for path in git.diff_paths(base)? {
+            let Ok(inside) = path.strip_prefix(&self.path) else {
+                continue;
+            };
+            let components = inside
+                .components()
+                .map(|component| component.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>();
+            let [folder, name] = components.as_slice() else {
+                continue;
+            };
+
+            if folder == NEXT_RELEASE_FOLDER
+                || !name.ends_with(".md")
+                || name.eq_ignore_ascii_case("README.md")
+                || git.show(base, &path)?.is_some()
+            {
+                continue;
+            }
+
+            let Ok(text) = std::fs::read_to_string(self.repository.root.join(&path)) else {
+                continue;
+            };
 
             files.push(ChangeFile::parse(&path, &text)?);
         }

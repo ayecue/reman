@@ -81,8 +81,26 @@ pub struct RepositoryTable {
     pub tag: String,
     #[serde(default = "RepositoryTable::default_changes")]
     pub changes: String,
+    #[serde(default, skip_serializing_if = "VersionRaise::is_default")]
+    pub versioning: VersionRaise,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<ProjectDefaultTable>,
+}
+
+/// When versions are raised: by `release prepare` on the release branch, or by each pull request.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Display, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+#[strum(serialize_all = "kebab-case")]
+pub enum VersionRaise {
+    #[default]
+    Release,
+    PullRequest,
+}
+
+impl VersionRaise {
+    fn is_default(&self) -> bool {
+        *self == VersionRaise::default()
+    }
 }
 
 impl RepositoryTable {
@@ -91,6 +109,7 @@ impl RepositoryTable {
             hosts,
             tag: Self::default_tag(),
             changes: Self::default_changes(),
+            versioning: VersionRaise::default(),
             project: None,
         }
     }

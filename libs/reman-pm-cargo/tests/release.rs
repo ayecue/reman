@@ -246,3 +246,52 @@ fn should_write_each_manifest_of_a_workspace_once() {
         [(PathBuf::from("rs/Cargo.toml"), 1)]
     );
 }
+
+#[test]
+fn should_check_the_group_raise_of_a_pull_request() {
+    let fixture = create_version_group_workspace();
+
+    fixture.write_pull_request_root_file().commit();
+
+    let base = fixture.head();
+
+    fixture
+        .write_file("rs/core/src/lib.rs", "pub fn change() {}\n")
+        .write_change_file("core", &[("core", "minor")], "Core.")
+        .commit();
+
+    let raise = |id: &str| {
+        format!(
+            "{id} is 0.1.0, expected 0.2.0: {base} records 0.1.0 and the branch's changes raise it `minor`; run `reman release prepare` on top of {base}"
+        )
+    };
+    let errors = Check::run(&fixture.repository(), Some(&base))
+        .unwrap()
+        .errors;
+
+    assert_eq!(
+        errors,
+        [
+            ".changes/pending/core.md is pending, but a pull request raises the versions of its changes: run `reman release prepare`".to_owned(),
+            raise("rs/app"),
+            raise("rs/core"),
+            raise("rs/left"),
+            raise("rs/right"),
+        ]
+    );
+
+    Fixture::apply(&fixture.repository());
+    fixture.commit();
+
+    assert_eq!(
+        Check::run(&fixture.repository(), Some(&base))
+            .unwrap()
+            .errors,
+        Vec::<String>::new()
+    );
+    assert!(
+        fixture
+            .read("rs/Cargo.lock")
+            .contains("name = \"tests\"\nversion = \"0.2.0\"")
+    );
+}

@@ -127,6 +127,21 @@ skip = ["tests/**"]
         self
     }
 
+    /// The root file with `versioning = "pull-request"`.
+    pub fn write_pull_request_root_file(&self) -> &Self {
+        self.write_file(
+            "reman.toml",
+            &Self::ROOT_FILE.replace(
+                "changes = \".changes\"\n",
+                "changes = \".changes\"\nversioning = \"pull-request\"\n",
+            ),
+        )
+    }
+
+    pub fn head(&self) -> String {
+        self.repository().open_checkout().unwrap().head().unwrap()
+    }
+
     pub fn write_cargo_workspace(&self, path: &str) -> &Self {
         self.write_file(
             &format!("{path}/Cargo.toml"),

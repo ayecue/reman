@@ -3,6 +3,7 @@ mod check;
 mod defaults;
 mod init;
 mod publish;
+mod pull_request;
 mod release;
 mod repository;
 mod support;

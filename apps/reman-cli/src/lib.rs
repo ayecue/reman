@@ -57,8 +57,10 @@ pub enum Command {
     },
     /// Files agree with each other, and every project changed since the last release is named by a change file.
     Check {
-        #[arg(long)]
-        since: Option<String>,
+        /// The branch a pull request merges into, such as `origin/main`: the changes since it need change files, and
+        /// in pull-request versioning the branch contains it and has the versions its changes produce.
+        #[arg(long, alias = "since")]
+        base: Option<String>,
     },
     /// Preview the next release.
     Plan,

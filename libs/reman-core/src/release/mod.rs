@@ -90,7 +90,7 @@ impl Preparation {
     }
 
     /// Batches changes per workspace for one ecosystem call and one package-manager call.
-    fn write_versions(
+    pub(crate) fn write_versions(
         repository: &Repository,
         releases: &[Release],
         edits: &mut EditTable,

@@ -2594,6 +2594,7 @@ dependencies = [
  "reman-vcs-git",
  "reman-worker-client",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

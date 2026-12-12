@@ -1,10 +1,13 @@
+mod pull_request;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::Result;
 use reman_es_core::{PathExt, Scope, VersionSource};
 use reman_vcs_core::CommitId;
 
-use crate::changes::{Level, ReleaseRecord};
+use crate::changes::{ChangeFile, Level, ReleaseRecord};
+use crate::config::VersionRaise;
 use crate::diff::Diff;
 use crate::release::plan::{Change, Plan, VersionGroupConflict};
 use crate::repository::{Repository, Via};
@@ -176,21 +179,17 @@ impl<'a> Check<'a> {
     }
 
     fn check_changes(&mut self, base: Option<&str>) -> Result<()> {
+        let base = base.filter(|base| !base.is_empty());
         let folder = self.repository.changes();
-        let changes = folder.files().and_then(|files| {
-            files
-                .iter()
-                .map(|file| Change::resolve(self.repository, file))
-                .collect()
-        });
-        let changes: Vec<Change> = match changes {
-            Ok(changes) => changes,
-            Err(error) => {
-                self.report.errors.push(format!("{error:#}"));
-
-                return Ok(());
-            }
+        let Some(changes) = self.resolve_changes(folder.files()) else {
+            return Ok(());
         };
+
+        if let Some(base) = base
+            && self.repository.settings.versioning == VersionRaise::PullRequest
+        {
+            return self.check_pull_request(base, changes);
+        }
 
         self.check_declared_versions(&changes, folder.record()?.as_ref());
         self.check_version_groups(&changes, folder.record()?.as_ref());
@@ -204,9 +203,28 @@ impl<'a> Check<'a> {
         Ok(())
     }
 
+    /// Reports an unreadable change file as an error.
+    fn resolve_changes(&mut self, files: Result<Vec<ChangeFile>>) -> Option<Vec<Change>> {
+        let changes = files.and_then(|files| {
+            files
+                .iter()
+                .map(|file| Change::resolve(self.repository, file))
+                .collect()
+        });
+
+        match changes {
+            Ok(changes) => Some(changes),
+            Err(error) => {
+                self.report.errors.push(format!("{error:#}"));
+
+                None
+            }
+        }
+    }
+
     /// Use the last release as the base when it follows `base`, because its change files cover earlier commits.
     fn diff_base(&self, base: Option<&str>) -> Result<Option<String>> {
-        let Some(base) = base.filter(|base| !base.is_empty()) else {
+        let Some(base) = base else {
             return Ok(None);
         };
         let release = Diff::find_release_base(self.repository)?;
