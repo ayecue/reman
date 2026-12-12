@@ -4,37 +4,34 @@ use anyhow::{Context, Result};
 use reman_es_core::Package;
 
 pub struct CargoHome {
-    path: PathBuf,
+    root: PathBuf,
 }
 
 impl CargoHome {
-    pub fn new(path: PathBuf) -> Self {
-        CargoHome { path }
+    pub fn new(root: PathBuf) -> Self {
+        CargoHome { root }
     }
 
-    /// `CARGO_HOME`, else `.cargo` in the home folder.
     pub fn find() -> Result<Self> {
-        let path = match std::env::var_os("CARGO_HOME").filter(|path| !path.is_empty()) {
+        let root = match std::env::var_os("CARGO_HOME").filter(|path| !path.is_empty()) {
             Some(path) => PathBuf::from(path),
             None => std::env::home_dir()
                 .context("no CARGO_HOME and no home folder")?
                 .join(".cargo"),
         };
 
-        Ok(CargoHome::new(path))
+        Ok(CargoHome::new(root))
     }
 
-    /// `cargo package` and `cargo publish` unpack the crates of their local registry into
-    /// `registry/src/-<hash>/<name>-<version>` and never refresh such a folder, so the sources of an earlier run would
-    /// stand in for the current ones. Crates.io's `index.crates.io-<hash>` and other crates stay untouched.
-    pub fn remove_unpacked_crates(&self, packages: &[&Package]) -> Result<()> {
-        let sources = self.path.join("registry").join("src");
+    /// Cargo does not refresh registry sources for an unchanged version, so publication can use stale sources.
+    pub fn remove_registry_sources(&self, packages: &[&Package]) -> Result<()> {
+        let sources = self.root.join("registry").join("src");
 
         if !sources.is_dir() {
             return Ok(());
         }
 
-        let folder_names = packages
+        let package_folder_names = packages
             .iter()
             .filter_map(|package| {
                 let version = package.version.as_deref()?;
@@ -54,12 +51,12 @@ impl CargoHome {
                 continue;
             }
 
-            for folder_name in &folder_names {
-                let folder = registry.path().join(folder_name);
+            for package_folder_name in &package_folder_names {
+                let package_folder = registry.path().join(package_folder_name);
 
-                if folder.is_dir() {
-                    std::fs::remove_dir_all(&folder)
-                        .with_context(|| format!("removing {}", folder.display()))?;
+                if package_folder.is_dir() {
+                    std::fs::remove_dir_all(&package_folder)
+                        .with_context(|| format!("removing {}", package_folder.display()))?;
                 }
             }
         }

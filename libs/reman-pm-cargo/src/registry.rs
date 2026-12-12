@@ -16,7 +16,7 @@ impl CratesIndex {
     pub const CRATES_IO: CratesIndex = CratesIndex {
         url: Cow::Borrowed("https://index.crates.io"),
     };
-    /// Relative to the workspace folder, which `cargo publish` runs in.
+    /// A separate target prevents Cargo from reusing stale build outputs during publication.
     const PUBLISH_TARGET: &str = "target/publish";
     const RESPONSE_BYTE_LIMIT: u64 = 64 << 20;
 
@@ -71,7 +71,6 @@ impl Registry for CratesIndex {
         Ok(false)
     }
 
-    /// Builds in a target folder of its own, so no earlier build of the packages stands in for their current sources.
     fn publish_command(&self, packages: &[&Package]) -> PublishCommand {
         let mut arguments = ["cargo", "publish", "--locked"].map(str::to_owned).to_vec();
 
@@ -82,37 +81,33 @@ impl Registry for CratesIndex {
 
         PublishCommand {
             arguments,
-            variables: vec![(
+            environment_overrides: vec![(
                 "CARGO_TARGET_DIR".to_owned(),
                 Self::PUBLISH_TARGET.to_owned(),
             )],
         }
     }
 
-    /// `cargo publish` verifies the packages against a local registry: without the unpacked sources and builds of an
-    /// earlier run, it compiles the current ones.
     fn prepare_publish(&self, workspace: &Path, packages: &[&Package]) -> Result<()> {
-        CargoHome::find()?.remove_unpacked_crates(packages)?;
+        CargoHome::find()?.remove_registry_sources(packages)?;
 
-        let target = workspace.join(Self::PUBLISH_TARGET);
+        let publish_target = workspace.join(Self::PUBLISH_TARGET);
 
-        if target.exists() {
-            std::fs::remove_dir_all(&target)
-                .with_context(|| format!("removing {}", target.display()))?;
+        if publish_target.exists() {
+            std::fs::remove_dir_all(&publish_target)
+                .with_context(|| format!("removing {}", publish_target.display()))?;
         }
 
         Ok(())
     }
 
-    /// crates.io accepts a burst of new crates, then one per period (https://crates.io/docs/rate-limits); past it,
-    /// `cargo publish` stops with `429 Too Many Requests … Please try again after <RFC 1123 date> GMT`.
-    fn retry_time(&self, stderr: &str) -> Option<SystemTime> {
+    fn parse_retry_time(&self, stderr: &str) -> Option<SystemTime> {
         let text = stderr.split_whitespace().collect::<Vec<_>>().join(" ");
         let (_, status_text) = text.split_once("429 Too Many Requests")?;
         let (_, date_text) = status_text.split_once("try again after ")?;
         let date_end = date_text.find(" GMT")? + " GMT".len();
-        let time = jiff::fmt::rfc2822::parse(&date_text[..date_end]).ok()?;
+        let retry_time = jiff::fmt::rfc2822::parse(&date_text[..date_end]).ok()?;
 
-        Some(time.timestamp().into())
+        Some(retry_time.timestamp().into())
     }
 }

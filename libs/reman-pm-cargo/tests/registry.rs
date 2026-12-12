@@ -57,7 +57,7 @@ fn should_find_the_versions_the_index_lists() {
 }
 
 #[test]
-fn should_publish_the_packages_with_the_locked_dependencies_in_a_target_folder_of_their_own() {
+fn should_publish_with_locked_dependencies_and_a_separate_target_folder() {
     let packages = [create_package("core"), create_package("app")];
     let command = CratesIndex::CRATES_IO.publish_command(&packages.iter().collect::<Vec<_>>());
 
@@ -66,7 +66,7 @@ fn should_publish_the_packages_with_the_locked_dependencies_in_a_target_folder_o
         "cargo publish --locked --package core --package app"
     );
     assert_eq!(
-        command.variables,
+        command.environment_overrides,
         [("CARGO_TARGET_DIR".to_owned(), "target/publish".to_owned())]
     );
     assert_eq!(
@@ -84,7 +84,7 @@ fn should_read_the_retry_time_of_a_rate_limit() {
                   information on our rate limits.\n";
 
     assert_eq!(
-        CratesIndex::CRATES_IO.retry_time(stderr),
+        CratesIndex::CRATES_IO.parse_retry_time(stderr),
         Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_797_084_309))
     );
 }
@@ -97,7 +97,11 @@ fn should_read_no_retry_time_from_other_failures() {
         "status 429 Too Many Requests: Please try again after Xyz, 99 Abc 2026 99:99:99 GMT",
         "status 429 Too Many Requests: Please try again later",
     ] {
-        assert_eq!(CratesIndex::CRATES_IO.retry_time(stderr), None, "{stderr}");
+        assert_eq!(
+            CratesIndex::CRATES_IO.parse_retry_time(stderr),
+            None,
+            "{stderr}"
+        );
     }
 }
 
@@ -105,7 +109,7 @@ fn should_read_no_retry_time_from_other_failures() {
 fn should_remove_the_unpacked_local_registry_folders_of_the_published_versions_only() {
     let cargo_home = tempfile::tempdir().unwrap();
     let sources = cargo_home.path().join("registry/src");
-    let folders = [
+    let registry_folders = [
         "-51faa3f4ef1fb7a4/core-0.1.0",
         "-51faa3f4ef1fb7a4/core-0.2.0",
         "-51faa3f4ef1fb7a4/other-0.1.0",
@@ -114,7 +118,7 @@ fn should_remove_the_unpacked_local_registry_folders_of_the_published_versions_o
         "index.crates.io-1949cf8c6b5b557f/core-0.1.0",
     ];
 
-    for folder in folders {
+    for folder in registry_folders {
         std::fs::create_dir_all(sources.join(folder).join("src")).unwrap();
         std::fs::write(sources.join(folder).join("src/lib.rs"), "").unwrap();
     }
@@ -122,21 +126,21 @@ fn should_remove_the_unpacked_local_registry_folders_of_the_published_versions_o
     let packages = [create_package("core"), create_package("app")];
 
     CargoHome::new(cargo_home.path().to_owned())
-        .remove_unpacked_crates(&packages.iter().collect::<Vec<_>>())
+        .remove_registry_sources(&packages.iter().collect::<Vec<_>>())
         .unwrap();
 
     assert_eq!(
-        folders.map(|folder| sources.join(folder).exists()),
+        registry_folders.map(|folder| sources.join(folder).exists()),
         [false, true, true, false, true, true]
     );
 }
 
 #[test]
-fn should_remove_no_unpacked_crates_without_a_registry_folder() {
+fn should_accept_an_absent_registry_source_folder() {
     let cargo_home = tempfile::tempdir().unwrap();
 
     CargoHome::new(cargo_home.path().to_owned())
-        .remove_unpacked_crates(&[&create_package("core")])
+        .remove_registry_sources(&[&create_package("core")])
         .unwrap();
 
     assert!(!cargo_home.path().join("registry").exists());
