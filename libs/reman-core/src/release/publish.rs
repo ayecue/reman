@@ -219,7 +219,7 @@ impl<'a> Publisher<'a> {
         let workspace_path = workspace.path.to_slash();
         let absolute_workspace_path = self.repository.root.join(&workspace.path);
         let mut absent = self.find_absent(upload, log)?;
-        let mut preparation_complete = false;
+        let mut is_prepared = false;
 
         while !absent.is_empty() {
             let packages = absent
@@ -245,12 +245,12 @@ impl<'a> Publisher<'a> {
                 return Ok(());
             }
 
-            if !preparation_complete {
+            if !is_prepared {
                 upload
                     .registry
                     .prepare_publish(&absolute_workspace_path, &packages)
                     .with_context(|| format!("preparing the upload to {registry}"))?;
-                preparation_complete = true;
+                is_prepared = true;
             }
 
             let (status, stderr) = self.run_publish_command(&command, &absolute_workspace_path)?;
