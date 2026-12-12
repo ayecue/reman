@@ -33,12 +33,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       # reman check requires history since the last release.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: reman
           fetch-depth: 0
       # TYPEPORT_TOKEN provides read access while ayecue/typeport is private.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ayecue/typeport
           path: typeport
