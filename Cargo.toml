@@ -84,10 +84,3 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
-# Temporary until typeport 0.1.0 is published to crates.io.
-[patch.crates-io]
-duplex-core = { path = "../typeport/libs/duplex/rs/duplex-core" }
-duplex-driver-stream = { path = "../typeport/libs/duplex/rs/duplex-driver-stream" }
-typecast-binary = { path = "../typeport/libs/typecast/rs/typecast-binary" }
-typecast-core = { path = "../typeport/libs/typecast/rs/typecast-core" }
-typedef-core = { path = "../typeport/libs/typedef/rs/typedef-core" }

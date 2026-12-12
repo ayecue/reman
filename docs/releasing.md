@@ -13,6 +13,8 @@ cargo reman release publish --env-file .env       # the crates crates.io lacks, 
 ```
 
 A publish that stops part of the way can run again: it skips the crates crates.io has and a tag that names HEAD.
+After a rate limit of crates.io, `release publish` waits for the time crates.io names and publishes the crates it
+lacks.
 
 ## First publish (local)
 
@@ -28,11 +30,11 @@ the repositories:
 
 reman's steps:
 
-1. **Depend on the published typeport.** Delete the `[patch.crates-io]` table of the root `Cargo.toml`, run
-   `cargo update -p duplex-core -p duplex-driver-stream -p typecast-binary -p typecast-core -p typedef-core`, check
-   (`cargo reman check`, `cargo reman lint`, `cargo reman test`, `cargo package --workspace --exclude reman-worker-test`)
-   and commit. Remove the "Temporary" paragraph of the README's Development section in the same commit. The
-   `histories` and `bindings` lint tasks still run the `typeport` command of a checkout next to this one.
+1. **Depend on the published typeport.** Done: the root `Cargo.toml` has no `[patch.crates-io]`, and `Cargo.lock`
+   takes `duplex-core`, `duplex-driver-stream`, `typecast-binary`, `typecast-core` and `typedef-core` from crates.io.
+   The `histories` and `bindings` lint tasks run the `typeport` command
+   (`cargo install typeport-cli --version 0.1.0 --locked`). Check at the commit to publish (`cargo reman check`,
+   `cargo reman lint`, `cargo reman test`, `cargo package --workspace --exclude reman-worker-test`).
 2. **Tokens.** `.env` (ignored by git) lists the variables of [`.env.example`](../.env.example); fill in:
    - `CARGO_REGISTRY_TOKEN`: a crates.io API token with the scopes `publish-new` and `publish-update`;
    - `GITHUB_TOKEN`: a fine-grained personal access token for `ayecue/reman` with Contents: read and write.
@@ -43,7 +45,11 @@ reman's steps:
 4. **Dry run:** `cargo reman release publish --dry-run --env-file .env`. It looks the 19 crates up on crates.io and
    lists the `cargo publish --locked --package …` command of those it lacks, then the tag `v0.1.0` and the release
    "reman-cli 0.1.0" (latest).
-5. **Publish:** `cargo reman release publish --env-file .env`.
+5. **Publish:** `cargo reman release publish --env-file .env`. crates.io
+   [limits new crates](https://crates.io/docs/rate-limits) to a burst of 5, then 1 per 10 minutes: past the burst,
+   `cargo publish` stops with `429 Too Many Requests … Please try again after <date> GMT`, and reman waits until that
+   time (plus 5 seconds), looks the crates up again and runs `cargo publish` for those crates.io lacks. Any other
+   failure stops it. The 19 new crates take about (19 − 5) × 10 = 140 minutes, plus the builds.
 
 ## Trusted publishing afterwards
 

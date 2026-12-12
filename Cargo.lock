@@ -546,6 +546,8 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 [[package]]
 name = "duplex-core"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65895a05336f7293e1ab469c9817e6af88b4b394d4eda11320d6ae917315bc89"
 dependencies = [
  "duplex-scheduler",
  "futures-channel",
@@ -562,6 +564,8 @@ dependencies = [
 [[package]]
 name = "duplex-driver-stream"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a73a6efa7f6ae331c8ccdbf8308060c67b22203a27f9738c2d42fa6da609dd3"
 dependencies = [
  "duplex-core",
  "duplex-scheduler",
@@ -575,6 +579,8 @@ dependencies = [
 [[package]]
 name = "duplex-scheduler"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "17d3baebb3c92415c4e2d8ef66363b9995b94277428e05c09ee7c8ea2aa0ca9b"
 dependencies = [
  "tokio",
 ]
@@ -582,6 +588,8 @@ dependencies = [
 [[package]]
 name = "duplex-tokio"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "680ac9e8c02ad16c64dff6b311e4f6466666b948b034b09cbb8fce69e488121f"
 dependencies = [
  "fastrand",
  "tokio",
@@ -2681,6 +2689,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "cargo-lock",
+ "jiff",
  "reman-core",
  "reman-es-core",
  "reman-es-rust",
@@ -3612,6 +3621,8 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 [[package]]
 name = "typecast-binary"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d6962edf0258faa4736c0442b47bcf37f7e3b9bd9de1048c94850692acfb5f75"
 dependencies = [
  "thiserror",
  "typecast-core",
@@ -3621,6 +3632,8 @@ dependencies = [
 [[package]]
 name = "typecast-core"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "48476418351d1e868f5d164f90cf3582b849336e0b69987f853e9c83ced3d7d4"
 dependencies = [
  "thiserror",
  "typedef-core",
@@ -3629,6 +3642,8 @@ dependencies = [
 [[package]]
 name = "typecast-stream"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b23a9f6d5beaed3dd2b6333c2b505e75d73b2c8428f3a84c9d64fc0d07173891"
 dependencies = [
  "typecast-core",
 ]
@@ -3636,6 +3651,8 @@ dependencies = [
 [[package]]
 name = "typedef-core"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6303b2d91b549a2fba4e464add110b7f0a940292a9a93b128cc07ab6ef4ec2a1"
 dependencies = [
  "thiserror",
 ]

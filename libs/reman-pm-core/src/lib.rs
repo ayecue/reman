@@ -1,6 +1,7 @@
 mod http;
 
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use anyhow::Result;
 pub use http::HttpClient;
@@ -54,6 +55,11 @@ pub trait Registry: Send + Sync {
 
     /// Runs in the workspace folder and uploads the packages, in the order of their dependencies.
     fn publish_command(&self, packages: &[&Package]) -> Vec<String>;
+
+    /// The time from which the registry accepts uploads again, when the publish command's stderr reports a rate limit.
+    fn retry_time(&self, _stderr: &str) -> Option<SystemTime> {
+        None
+    }
 }
 
 pub trait LockFileHandler: Send + Sync {

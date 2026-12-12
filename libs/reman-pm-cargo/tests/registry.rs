@@ -1,3 +1,5 @@
+use std::time::{Duration, SystemTime};
+
 use reman_es_core::Package;
 use reman_pm_cargo::CratesIndex;
 use reman_pm_core::{HttpClient, Registry};
@@ -68,4 +70,30 @@ fn should_publish_the_packages_with_the_locked_dependencies() {
         CratesIndex::CRATES_IO.token_variables(),
         ["CARGO_REGISTRY_TOKEN"]
     );
+}
+
+#[test]
+fn should_read_the_retry_time_of_a_rate_limit() {
+    let stderr = "   Uploading reman-core v0.1.0 (/reman/libs/reman-core)\nerror: failed to publish reman-core v0.1.0 \
+                  to registry at https://crates.io\n\nCaused by:\n  the remote server responded with an error (status \
+                  429 Too Many Requests): You have published too many new crates in a short period of time. Please \
+                  try again after Sat, 12 Dec 2026 14:05:09 GMT and see https://crates.io/docs/rate-limits for more \
+                  information on our rate limits.\n";
+
+    assert_eq!(
+        CratesIndex::CRATES_IO.retry_time(stderr),
+        Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_797_084_309))
+    );
+}
+
+#[test]
+fn should_read_no_retry_time_from_other_failures() {
+    for stderr in [
+        "error: failed to verify package tarball",
+        "the remote server responded with an error (status 403 Forbidden): try again after Sat, 12 Dec 2026 14:05:09 GMT",
+        "status 429 Too Many Requests: Please try again after Xyz, 99 Abc 2026 99:99:99 GMT",
+        "status 429 Too Many Requests: Please try again later",
+    ] {
+        assert_eq!(CratesIndex::CRATES_IO.retry_time(stderr), None, "{stderr}");
+    }
 }

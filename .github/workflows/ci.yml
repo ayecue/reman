@@ -21,7 +21,6 @@ env:
 defaults:
   run:
     shell: bash
-    working-directory: reman
 
 jobs:
   rust:
@@ -35,14 +34,7 @@ jobs:
       # reman check requires history since the last release.
       - uses: actions/checkout@v7
         with:
-          path: reman
           fetch-depth: 0
-      # TYPEPORT_TOKEN provides read access while ayecue/typeport is private.
-      - uses: actions/checkout@v7
-        with:
-          repository: ayecue/typeport
-          path: typeport
-          token: ${{ secrets.TYPEPORT_TOKEN || github.token }}
       - name: Toolchains
         run: |
           rustup toolchain install stable --profile minimal --component clippy
@@ -50,12 +42,14 @@ jobs:
           rustup toolchain install nightly --profile minimal --component rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: reman
           shared-key: rust
           cache-on-failure: true
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
+      # The protocol history and bindings lint tasks run the `typeport` command.
+      - name: typeport
+        run: cargo install typeport-cli --version 0.1.0 --locked
       - name: Build
         run: cargo build --workspace --all-targets
       - name: Clippy

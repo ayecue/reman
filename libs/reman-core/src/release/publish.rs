@@ -1,3 +1,8 @@
+use std::io::{Read, Write};
+use std::path::Path;
+use std::process::{Command, ExitStatus, Stdio};
+use std::time::{Duration, SystemTime};
+
 use anyhow::{Context, Result, bail};
 use reman_es_core::PathExt;
 use reman_host_core::{Release, RemoteRepository};
@@ -45,6 +50,8 @@ pub struct Publisher<'a> {
 }
 
 impl<'a> Publisher<'a> {
+    const RETRY_MARGIN: Duration = Duration::from_secs(5);
+
     pub fn new(repository: &'a Repository, options: &'a PublishOptions) -> Result<Self> {
         let folder = repository.changes();
         let Some(record) = folder.record()? else {
@@ -207,99 +214,156 @@ impl<'a> Publisher<'a> {
         bail!(message)
     }
 
+    /// After a rate limit the registry reports, waits for the time it names and uploads the packages it still lacks.
     fn upload(&self, upload: &Upload<'_>, log: &mut dyn std::io::Write) -> Result<()> {
         let workspace = &self.repository.workspaces[upload.workspace];
         let registry = upload.registry.name();
-        let format_packages = |nodes: &[usize]| {
-            nodes
+        let folder = workspace.path.to_slash();
+        let mut absent = self.find_absent(upload, log)?;
+
+        while !absent.is_empty() {
+            let packages = absent
                 .iter()
-                .map(|node| {
-                    let node = &self.repository.nodes[*node];
+                .map(|node| &self.repository.nodes[*node].package)
+                .collect::<Vec<_>>();
+            let arguments = upload.registry.publish_command(&packages);
 
-                    format!(
-                        "{} {}",
-                        node.name,
-                        node.package.version.as_deref().unwrap_or("")
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
+            writeln!(
+                log,
+                "{}upload to {registry}: {}\n  in {}: {}",
+                if self.options.dry_run { "would " } else { "" },
+                self.format_packages(&absent),
+                if folder.is_empty() { "." } else { &folder },
+                arguments.join(" ")
+            )?;
 
-        let mut absent = Vec::new();
+            if self.options.dry_run {
+                return Ok(());
+            }
+
+            let (status, stderr) =
+                self.run_publish_command(&arguments, &self.repository.root.join(&workspace.path))?;
+
+            if status.success() {
+                return Ok(());
+            }
+
+            let Some(retry_time) = upload
+                .registry
+                .retry_time(&stderr)
+                .filter(|_| !self.options.offline)
+            else {
+                bail!("`{}` failed ({status})", arguments.join(" "));
+            };
+
+            writeln!(
+                log,
+                "{registry} limits uploads: waiting until {} to upload the packages it lacks",
+                jiff::Timestamp::try_from(retry_time)?
+            )?;
+            std::thread::sleep(
+                retry_time
+                    .duration_since(SystemTime::now())
+                    .unwrap_or_default()
+                    + Self::RETRY_MARGIN,
+            );
+            absent = self.find_absent(upload, log)?;
+        }
+
+        Ok(())
+    }
+
+    /// Offline, every package counts as absent.
+    fn find_absent(&self, upload: &Upload<'_>, log: &mut dyn std::io::Write) -> Result<Vec<usize>> {
+        let registry = upload.registry.name();
 
         if self.options.offline {
             writeln!(
                 log,
                 "{registry}: not looked up (offline), so every package counts as absent"
             )?;
-            absent.clone_from(&upload.nodes);
-        } else {
-            let http = HttpClient::new();
 
-            for &node in &upload.nodes {
-                let package = &self.repository.nodes[node].package;
-                let version = package.version.as_deref().unwrap_or("");
+            return Ok(upload.nodes.clone());
+        }
 
-                if !upload
-                    .registry
-                    .has_version(&http, package, version)
-                    .with_context(|| {
-                        format!("looking up {} {version} on {registry}", package.name)
-                    })?
-                {
-                    absent.push(node);
-                }
+        let http = HttpClient::new();
+        let mut absent = Vec::new();
+        let mut present = Vec::new();
+
+        for &node in &upload.nodes {
+            let package = &self.repository.nodes[node].package;
+            let version = package.version.as_deref().unwrap_or("");
+
+            if upload
+                .registry
+                .has_version(&http, package, version)
+                .with_context(|| format!("looking up {} {version} on {registry}", package.name))?
+            {
+                present.push(node);
+            } else {
+                absent.push(node);
             }
         }
 
-        let present = upload
-            .nodes
-            .iter()
-            .copied()
-            .filter(|node| !absent.contains(node))
-            .collect::<Vec<_>>();
-
         if !present.is_empty() {
-            writeln!(log, "{registry} has {}", format_packages(&present))?;
+            writeln!(log, "{registry} has {}", self.format_packages(&present))?;
         }
 
-        if absent.is_empty() {
-            return Ok(());
-        }
+        Ok(absent)
+    }
 
-        let packages = absent
+    fn format_packages(&self, nodes: &[usize]) -> String {
+        nodes
             .iter()
-            .map(|node| &self.repository.nodes[*node].package)
-            .collect::<Vec<_>>();
-        let arguments = upload.registry.publish_command(&packages);
-        let folder = workspace.path.to_slash();
+            .map(|node| {
+                let node = &self.repository.nodes[*node];
 
-        writeln!(
-            log,
-            "{}upload to {registry}: {}\n  in {}: {}",
-            if self.options.dry_run { "would " } else { "" },
-            format_packages(&absent),
-            if folder.is_empty() { "." } else { &folder },
-            arguments.join(" ")
-        )?;
+                format!(
+                    "{} {}",
+                    node.name,
+                    node.package.version.as_deref().unwrap_or("")
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
 
-        if self.options.dry_run {
-            return Ok(());
+    /// stderr reaches the terminal as it arrives and is also returned, for the registry to read a rate limit from.
+    fn run_publish_command(
+        &self,
+        arguments: &[String],
+        folder: &Path,
+    ) -> Result<(ExitStatus, String)> {
+        let mut child = Command::new(&arguments[0])
+            .args(&arguments[1..])
+            .current_dir(folder)
+            .envs(self.options.variables.file_variables())
+            .stderr(Stdio::piped())
+            .spawn()
+            .with_context(|| format!("running {}", arguments[0]))?;
+        let mut child_stderr = child
+            .stderr
+            .take()
+            .context("the stderr of the publish command")?;
+        let mut stderr = Vec::new();
+        let mut buffer = [0; 8192];
+
+        loop {
+            let count = child_stderr.read(&mut buffer)?;
+
+            if count == 0 {
+                break;
+            }
+
+            std::io::stderr().write_all(&buffer[..count])?;
+            stderr.extend_from_slice(&buffer[..count]);
         }
 
-        let status = std::process::Command::new(&arguments[0])
-            .args(&arguments[1..])
-            .current_dir(self.repository.root.join(&workspace.path))
-            .envs(self.options.variables.file_variables())
-            .status()
+        let status = child
+            .wait()
             .with_context(|| format!("running {}", arguments[0]))?;
 
-        if !status.success() {
-            bail!("`{}` failed ({status})", arguments.join(" "));
-        }
-
-        Ok(())
+        Ok((status, String::from_utf8_lossy(&stderr).into_owned()))
     }
 
     fn check_record_version(&self, index: usize) -> Result<String> {

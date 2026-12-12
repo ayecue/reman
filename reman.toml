@@ -12,14 +12,15 @@ skip = ["tests/**", "README.md"]
 [workspace]
 language = "rust"
 
+# `typeport` is the command of the crate typeport-cli: `cargo install typeport-cli --version 0.1.0 --locked`.
 [tasks.histories]
 suite = "lint"
-run = "cargo run --quiet --manifest-path ../typeport/Cargo.toml --target-dir target/typeport -p typeport-cli -- check protocols/reman-worker"
+run = "typeport check protocols/reman-worker"
 
 [tasks.bindings]
 suite = "lint"
-run = "cargo run --quiet --manifest-path ../typeport/Cargo.toml --target-dir target/typeport -p typeport-cli -- generate --check"
-fix = "cargo run --quiet --manifest-path ../typeport/Cargo.toml --target-dir target/typeport -p typeport-cli -- generate"
+run = "typeport generate --check"
+fix = "typeport generate"
 
 [tasks.dependency-versions]
 suite = "lint"

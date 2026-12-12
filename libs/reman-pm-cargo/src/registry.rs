@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::time::SystemTime;
 
 use anyhow::{Context, Result};
 use reman_es_core::Package;
@@ -74,5 +75,17 @@ impl Registry for CratesIndex {
         }
 
         arguments
+    }
+
+    /// crates.io accepts a burst of new crates, then one per period (https://crates.io/docs/rate-limits); past it,
+    /// `cargo publish` stops with `429 Too Many Requests … Please try again after <RFC 1123 date> GMT`.
+    fn retry_time(&self, stderr: &str) -> Option<SystemTime> {
+        let text = stderr.split_whitespace().collect::<Vec<_>>().join(" ");
+        let (_, status_text) = text.split_once("429 Too Many Requests")?;
+        let (_, date_text) = status_text.split_once("try again after ")?;
+        let date_end = date_text.find(" GMT")? + " GMT".len();
+        let time = jiff::fmt::rfc2822::parse(&date_text[..date_end]).ok()?;
+
+        Some(time.timestamp().into())
     }
 }

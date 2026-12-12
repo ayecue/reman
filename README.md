@@ -94,18 +94,8 @@ ecosystems in by composing `reman-cli`. See [workers.md](docs/workers.md) and [p
 ## Development
 
 reman builds on [typeport](https://github.com/ayecue/typeport)'s `duplex-core` and `duplex-driver-stream` for the
-worker protocol. **Temporary:** until typeport 0.1.0 is on crates.io, the root `Cargo.toml` takes typeport's crates
-from a typeport checkout next to this one through `[patch.crates-io]`:
-
-```text
-workspace/
-  reman/       this repository
-  typeport/    git clone https://github.com/ayecue/typeport
-```
-
-When typeport 0.1.0 is published, deleting the `[patch.crates-io]` table is the only change. reman depends on
-typeport's published crates by version only; typeport in turn will manage its releases with a released reman, and its
-duplex and schema plugins for reman move into typeport's main branch then.
+worker protocol, from crates.io. typeport in turn will manage its releases with a released reman, and its duplex and
+schema plugins for reman move into typeport's main branch then.
 
 reman manages its own repository: the root [`reman.toml`](reman.toml) declares the Cargo workspace and its
 projects, and `cargo reman` (an alias of `cargo run -p reman-cli --`) runs it.
@@ -117,7 +107,8 @@ cargo reman test     # cargo-nextest
 cargo reman show reman-cli
 ```
 
-The `histories` and `bindings` lint tasks run the `typeport` command from the typeport checkout. op-lint, a
+The `histories` and `bindings` lint tasks run the `typeport` command, which
+`cargo install typeport-cli --version 0.1.0 --locked` installs. op-lint, a
 naming and comment linter, runs separately from its own checkout:
 `cargo run --manifest-path ../op-lint/Cargo.toml -p op-lint -- --root "$PWD"`.
 
