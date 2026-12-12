@@ -32,28 +32,28 @@ fn should_list_each_untracked_file_of_a_new_folder() {
 }
 
 #[test]
-fn should_give_nested_paths_with_native_separators() {
+fn should_return_nested_paths_with_native_separators() {
     for (fixture, base) in create_histories() {
         fixture.write_file("committed/inner/a.txt", "a\n").commit();
         fixture.write_file("untracked/inner/b.txt", "b\n");
 
         let checkout = fixture.open(fixture.root());
-        let committed = Path::new("committed").join("inner").join("a.txt");
-        let untracked = Path::new("untracked").join("inner").join("b.txt");
+        let diff_path = Path::new("committed").join("inner").join("a.txt");
+        let status_path = Path::new("untracked").join("inner").join("b.txt");
 
         // `PathBuf` equality compares components, so on Windows `a/b` equals `a\b`; the `Debug` form tells them apart.
         assert_eq!(
             format!("{:?}", checkout.diff_paths(&base).unwrap()),
             format!(
                 "{:?}",
-                [PathBuf::from("changed.txt"), committed, untracked.clone()]
+                [PathBuf::from("changed.txt"), diff_path, status_path.clone()]
             ),
             "{}",
             fixture.name()
         );
         assert_eq!(
             format!("{:?}", checkout.status().unwrap()),
-            format!("{:?}", [untracked]),
+            format!("{:?}", [status_path]),
             "{}",
             fixture.name()
         );
