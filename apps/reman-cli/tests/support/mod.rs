@@ -3,20 +3,17 @@ use std::process::{Command, Output};
 
 use tempfile::TempDir;
 
-/// A git repository in a temporary folder, in which tests run the `reman` binary.
 pub struct GitFixture {
     pub dir: TempDir,
 }
 
-pub struct Run {
+pub struct RemanOutput {
     pub is_success: bool,
     pub stdout: String,
     pub stderr: String,
 }
 
 impl GitFixture {
-    /// A Cargo workspace in pull-request versioning: the library `core` and the app `app`, which depends on it,
-    /// both at 0.1.0 and recorded, committed on `main`.
     pub fn create_pull_request_workspace() -> Self {
         let fixture = GitFixture {
             dir: tempfile::tempdir().unwrap(),
@@ -86,7 +83,7 @@ impl GitFixture {
         String::from_utf8(output.stdout).unwrap()
     }
 
-    pub fn reman(&self, args: &[&str]) -> Run {
+    pub fn reman(&self, args: &[&str]) -> RemanOutput {
         let Output {
             status,
             stdout,
@@ -97,14 +94,13 @@ impl GitFixture {
             .output()
             .unwrap();
 
-        Run {
+        RemanOutput {
             is_success: status.success(),
             stdout: String::from_utf8(stdout).unwrap(),
             stderr: String::from_utf8(stderr).unwrap(),
         }
     }
 
-    /// Commits a change to `core` with its change file, then the version raise `release prepare` writes.
     pub fn commit_core_change(&self, name: &str) -> &Self {
         self.write_file(&format!("rs/core/src/{name}.rs"), "");
 
@@ -123,7 +119,7 @@ impl GitFixture {
         self.commit("Release")
     }
 
-    /// Without the variables git sets for the commands it runs (`git rebase --exec`), which name another repository.
+    /// `git rebase --exec` sets repository variables that would redirect nested Git commands to the outer repository.
     fn command(&self, program: &str) -> Command {
         let mut command = Command::new(program);
 

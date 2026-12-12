@@ -31,7 +31,7 @@ fn should_fail_a_pull_request_whose_raise_another_merged_pull_request_made_stale
         behind.stdout
     );
 
-    // The rebase takes B's side of the conflicting changelogs, with B's stale raise of core 0.1.0 -> 0.1.1.
+    // `-X theirs` resolves the changelog conflict with B's stale 0.1.1 raise.
     fixture.git(&["rebase", "--quiet", "-X", "theirs", "main"]);
 
     let stale = fixture.reman(&["check", "--base", "main"]);
@@ -48,9 +48,13 @@ fn should_fail_a_pull_request_whose_raise_another_merged_pull_request_made_stale
     fixture.git(&["reset", "--quiet", "--hard", "HEAD~1"]);
     fixture.prepare();
 
-    let redone = fixture.reman(&["check", "--base", "main"]);
+    let after_prepare = fixture.reman(&["check", "--base", "main"]);
 
-    assert!(redone.is_success, "{}{}", redone.stdout, redone.stderr);
+    assert!(
+        after_prepare.is_success,
+        "{}{}",
+        after_prepare.stdout, after_prepare.stderr
+    );
     assert!(
         fixture
             .read("rs/core/Cargo.toml")
@@ -61,25 +65,28 @@ fn should_fail_a_pull_request_whose_raise_another_merged_pull_request_made_stale
     fixture.git(&["switch", "--quiet", "main"]);
     fixture.git(&["merge", "--quiet", "--no-ff", "-m", "Merge b", "b"]);
 
-    let merged = fixture.reman(&["check"]);
+    let after_merge = fixture.reman(&["check"]);
 
-    assert!(merged.is_success, "{}{}", merged.stdout, merged.stderr);
+    assert!(
+        after_merge.is_success,
+        "{}{}",
+        after_merge.stdout, after_merge.stderr
+    );
 
-    // A push to main that bypasses the pull request.
     fixture
         .write_file("rs/core/src/c.rs", "")
         .commit("Change c");
 
-    let pushed = fixture.reman(&["check"]);
+    let after_push = fixture.reman(&["check"]);
 
-    assert!(!pushed.is_success);
+    assert!(!after_push.is_success);
     assert!(
-        pushed.stdout.contains(
+        after_push.stdout.contains(
             "error: rs/core changed since its release ("
-        ) && pushed.stdout.contains(
+        ) && after_push.stdout.contains(
             ": rs/core/src/c.rs) but no change file names it: name it in a pull request (`reman change rs/core:<level>`) and, unless the level is `none`, run `reman release prepare` there\n"
         ),
         "{}",
-        pushed.stdout
+        after_push.stdout
     );
 }
