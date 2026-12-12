@@ -155,7 +155,6 @@ impl<'a> Publisher<'a> {
         Ok(uploads)
     }
 
-    /// Dry runs without an env file only report missing tokens.
     fn check_tokens(&self, uploads: &[Upload<'_>], log: &mut dyn std::io::Write) -> Result<()> {
         let mut token_requirements = Vec::<(String, &[&str])>::new();
 
@@ -214,14 +213,13 @@ impl<'a> Publisher<'a> {
         bail!(message)
     }
 
-    /// After a rate limit the registry reports, waits for the time it names and uploads the packages it still lacks.
     fn upload(&self, upload: &Upload<'_>, log: &mut dyn std::io::Write) -> Result<()> {
         let workspace = &self.repository.workspaces[upload.workspace];
         let registry = upload.registry.name();
-        let folder = workspace.path.to_slash();
-        let workspace_folder = self.repository.root.join(&workspace.path);
+        let workspace_path = workspace.path.to_slash();
+        let absolute_workspace_path = self.repository.root.join(&workspace.path);
         let mut absent = self.find_absent(upload, log)?;
-        let mut is_prepared = false;
+        let mut preparation_complete = false;
 
         while !absent.is_empty() {
             let packages = absent
@@ -235,7 +233,11 @@ impl<'a> Publisher<'a> {
                 "{}upload to {registry}: {}\n  in {}: {}",
                 if self.options.dry_run { "would " } else { "" },
                 self.format_packages(&absent),
-                if folder.is_empty() { "." } else { &folder },
+                if workspace_path.is_empty() {
+                    "."
+                } else {
+                    &workspace_path
+                },
                 command.format()
             )?;
 
@@ -243,15 +245,15 @@ impl<'a> Publisher<'a> {
                 return Ok(());
             }
 
-            if !is_prepared {
+            if !preparation_complete {
                 upload
                     .registry
-                    .prepare_publish(&workspace_folder, &packages)
+                    .prepare_publish(&absolute_workspace_path, &packages)
                     .with_context(|| format!("preparing the upload to {registry}"))?;
-                is_prepared = true;
+                preparation_complete = true;
             }
 
-            let (status, stderr) = self.run_publish_command(&command, &workspace_folder)?;
+            let (status, stderr) = self.run_publish_command(&command, &absolute_workspace_path)?;
 
             if status.success() {
                 return Ok(());
@@ -259,7 +261,7 @@ impl<'a> Publisher<'a> {
 
             let Some(retry_time) = upload
                 .registry
-                .retry_time(&stderr)
+                .parse_retry_time(&stderr)
                 .filter(|_| !self.options.offline)
             else {
                 bail!("`{}` failed ({status})", command.format());
@@ -282,7 +284,6 @@ impl<'a> Publisher<'a> {
         Ok(())
     }
 
-    /// Offline, every package counts as absent.
     fn find_absent(&self, upload: &Upload<'_>, log: &mut dyn std::io::Write) -> Result<Vec<usize>> {
         let registry = upload.registry.name();
 
@@ -337,18 +338,17 @@ impl<'a> Publisher<'a> {
             .join(", ")
     }
 
-    /// stderr reaches the terminal as it arrives and is also returned, for the registry to read a rate limit from.
     fn run_publish_command(
         &self,
         command: &PublishCommand,
-        folder: &Path,
+        workspace: &Path,
     ) -> Result<(ExitStatus, String)> {
         let arguments = &command.arguments;
         let mut child = Command::new(&arguments[0])
             .args(&arguments[1..])
-            .current_dir(folder)
+            .current_dir(workspace)
             .envs(self.options.variables.file_variables())
-            .envs(command.variables.iter().cloned())
+            .envs(command.environment_overrides.iter().cloned())
             .stderr(Stdio::piped())
             .spawn()
             .with_context(|| format!("running {}", arguments[0]))?;

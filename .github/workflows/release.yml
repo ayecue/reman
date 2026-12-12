@@ -1,7 +1,5 @@
 name: Release
 
-# Started by hand on main after the release commit of `cargo reman release prepare` is pushed: `release publish`
-# uploads the crates crates.io lacks, then creates the tag and the GitHub release at that commit.
 on:
   workflow_dispatch:
     inputs:
