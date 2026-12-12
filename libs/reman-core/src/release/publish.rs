@@ -431,12 +431,12 @@ impl<'a> Publisher<'a> {
             draft: self.options.draft,
             latest,
         };
-        let action = if self.options.dry_run {
+        let log_action = if self.options.dry_run {
             "would create: "
         } else {
             "creating: "
         };
-        let flags = format!(
+        let release_attributes = format!(
             "{}{}",
             if release.draft { " (draft)" } else { "" },
             if release.latest { " (latest)" } else { "" },
@@ -484,7 +484,7 @@ impl<'a> Publisher<'a> {
 
             writeln!(
                 log,
-                "{action}release \"{title}\" of the tag {tag}, which names HEAD{flags}"
+                "{log_action}release \"{title}\" of the tag {tag}, which names HEAD{release_attributes}"
             )?;
 
             if !self.options.dry_run {
@@ -505,7 +505,7 @@ impl<'a> Publisher<'a> {
 
         writeln!(
             log,
-            "{action}tag {tag} at {} and release \"{title}\" on {}{flags}",
+            "{log_action}tag {tag} at {} and release \"{title}\" on {}{release_attributes}",
             CommitId::short(commit),
             self.repository
                 .host()

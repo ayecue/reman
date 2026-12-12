@@ -87,7 +87,6 @@ pub struct RepositoryTable {
     pub project: Option<ProjectDefaultTable>,
 }
 
-/// When versions are raised: by `release prepare` on the release branch, or by each pull request.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Display, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 #[strum(serialize_all = "kebab-case")]

@@ -2,7 +2,7 @@ use reman_core::check::Check;
 use reman_vcs_core::CommitId;
 
 use crate::support::Fixture;
-use crate::support::pull_request::{check_prepared_state, create_pull_request_diamond};
+use crate::support::pull_request::{check_release_readiness, create_pull_request_diamond};
 
 const FIX: &str = "run `reman release prepare` in a pull request";
 
@@ -15,7 +15,7 @@ fn should_report_a_code_change_pushed_without_a_change_file() {
         .commit();
 
     assert_eq!(
-        check_prepared_state(&fixture),
+        check_release_readiness(&fixture),
         [format!(
             "rs/core changed since its release ({}: rs/core/src/lib.rs) but no change file names it: name it in a pull request (`reman change rs/core:<level>`) and, unless the level is `none`, run `reman release prepare` there",
             CommitId::short(&base)
@@ -33,7 +33,7 @@ fn should_report_a_pending_change_file_that_raises_versions() {
         .commit();
 
     assert_eq!(
-        check_prepared_state(&fixture),
+        check_release_readiness(&fixture),
         [format!(
             ".changes/pending/change.md is pending, but it raises versions: {FIX}"
         )]
@@ -58,7 +58,7 @@ fn should_report_a_manifest_version_raised_without_the_record() {
         .commit();
 
     assert_eq!(
-        check_prepared_state(&fixture),
+        check_release_readiness(&fixture),
         [format!(
             "rs/core is 0.2.0, but .changes/release.toml records 0.1.0: {FIX}"
         )]
@@ -81,7 +81,7 @@ fn should_report_a_release_written_by_hand() {
         .commit();
 
     assert_eq!(
-        check_prepared_state(&fixture),
+        check_release_readiness(&fixture),
         [format!(
             "rs/core is 0.2.0, expected 0.1.0: {} records 0.1.0 and none of the change files consumed since raises it; {FIX}",
             CommitId::short(&base)
@@ -109,7 +109,7 @@ fn should_report_a_consumed_change_file_without_its_raise() {
     };
 
     assert_eq!(
-        check_prepared_state(&fixture),
+        check_release_readiness(&fixture),
         [
             raise("rs/app"),
             raise("rs/core"),
@@ -129,18 +129,18 @@ fn should_accept_a_prepared_main() {
         .commit();
     Fixture::apply(&fixture.repository());
 
-    assert_eq!(check_prepared_state(&fixture), Vec::<String>::new());
+    assert_eq!(check_release_readiness(&fixture), Vec::<String>::new());
 
     fixture.commit();
 
-    assert_eq!(check_prepared_state(&fixture), Vec::<String>::new());
+    assert_eq!(check_release_readiness(&fixture), Vec::<String>::new());
 
     fixture
         .write_file("rs/left/src/lib.rs", "// A comment.\n")
         .write_change_file("comment", &[("left", "none")], "")
         .commit();
 
-    assert_eq!(check_prepared_state(&fixture), Vec::<String>::new());
+    assert_eq!(check_release_readiness(&fixture), Vec::<String>::new());
 }
 
 #[test]
@@ -152,11 +152,11 @@ fn should_accept_a_main_with_only_none_changes() {
         .write_change_file("comment", &[("core", "none")], "")
         .commit();
 
-    assert_eq!(check_prepared_state(&fixture), Vec::<String>::new());
+    assert_eq!(check_release_readiness(&fixture), Vec::<String>::new());
 
     Fixture::apply(&fixture.repository());
     fixture.commit();
 
     assert!(fixture.exists(".changes/2026-02-02/comment.md"));
-    assert_eq!(check_prepared_state(&fixture), Vec::<String>::new());
+    assert_eq!(check_release_readiness(&fixture), Vec::<String>::new());
 }

@@ -1,6 +1,3 @@
-//! In pull-request versioning a pull request raises the versions itself, so its check recomputes the raise from the
-//! release record of the base and the change files of the pull request, and compares it with the branch.
-
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -16,8 +13,7 @@ use crate::release::Preparation;
 use crate::release::changelog::Changelog;
 use crate::release::plan::{Change, Plan, Release, VersionGroupConflict};
 
-/// How the messages of a version comparison name its base, the changes and the fix.
-pub(super) struct Comparison<'b> {
+pub(super) struct VersionComparison<'b> {
     pub base: &'b str,
     pub changes: &'b str,
     pub fix: String,
@@ -53,7 +49,7 @@ impl Check<'_> {
             })
             .transpose()?;
         let Some(mut changes) =
-            self.resolve_changes(folder.released_files_since(&*git, &base_commit))
+            self.resolve_changes(folder.release_files_since(&*git, &base_commit))
         else {
             return Ok(());
         };
@@ -62,7 +58,7 @@ impl Check<'_> {
         changes.extend(next_release);
         self.check_declared_versions(&changes, base_record.as_ref());
 
-        let comparison = Comparison {
+        let comparison = VersionComparison {
             base,
             changes: "the branch's changes",
             fix: format!("run `reman release prepare` on top of {base}"),
@@ -74,7 +70,7 @@ impl Check<'_> {
             .collect::<BTreeSet<_>>();
 
         if let Some(plan) = self.create_plan(&changes, base_record.as_ref()) {
-            self.check_raised_versions(&comparison, &plan, base_record.as_ref(), &projects)?;
+            self.check_version_raises(&comparison, &plan, base_record.as_ref(), &projects)?;
         }
 
         let raises = self.find_raises(base_record.as_ref());
@@ -105,7 +101,6 @@ impl Check<'_> {
         }
     }
 
-    /// Reports a version group conflict or another planning error.
     pub(super) fn create_plan(
         &mut self,
         changes: &[Change],
@@ -126,16 +121,15 @@ impl Check<'_> {
         }
     }
 
-    /// Compares each of `nodes` with the version the plan gives it.
-    pub(super) fn check_raised_versions(
+    pub(super) fn check_version_raises(
         &mut self,
-        comparison: &Comparison<'_>,
+        comparison: &VersionComparison<'_>,
         plan: &Plan,
         base_record: Option<&ReleaseRecord>,
         nodes: &BTreeSet<usize>,
     ) -> Result<()> {
         let record = self.repository.changes().record()?;
-        let Comparison { base, changes, fix } = comparison;
+        let VersionComparison { base, changes, fix } = comparison;
 
         for (index, node) in self.repository.projects() {
             if !nodes.contains(&index)
@@ -178,7 +172,7 @@ impl Check<'_> {
         Ok(())
     }
 
-    /// The raises since the base record, from each version back to the recorded one.
+    /// The reversed versions let `Preparation::write_versions` restore the base record.
     pub(super) fn find_raises(&self, base_record: Option<&ReleaseRecord>) -> Vec<Release> {
         self.repository
             .projects()
@@ -227,7 +221,6 @@ impl Check<'_> {
         }
     }
 
-    /// Files whose only difference from the base is the version raise, found by writing the recorded versions back.
     pub(super) fn find_raise_files(
         &mut self,
         git: &dyn Checkout,

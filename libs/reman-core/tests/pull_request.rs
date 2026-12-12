@@ -55,9 +55,8 @@ fn should_report_a_raise_that_another_merged_pull_request_made_stale() {
     Fixture::apply(&fixture.repository());
     fixture.commit();
 
-    let merged = fixture.head();
+    let merge_base = fixture.head();
 
-    // B raised core 0.1.0 -> 0.1.1 before A merged, and moved onto A with that raise.
     fixture
         .write_file("rs/core/src/b.rs", "")
         .write_file(".changes/2026-02-02/b.md", "---\ncore: patch\n---\n\nB.\n")
@@ -65,12 +64,12 @@ fn should_report_a_raise_that_another_merged_pull_request_made_stale() {
 
     let stale = |id: &str| {
         format!(
-            "{id} is 0.1.1, expected 0.1.2: {merged} records 0.1.1 and the branch's changes raise it `patch`; run `reman release prepare` on top of {merged}"
+            "{id} is 0.1.1, expected 0.1.2: {merge_base} records 0.1.1 and the branch's changes raise it `patch`; run `reman release prepare` on top of {merge_base}"
         )
     };
 
     assert_eq!(
-        check(&fixture, &merged),
+        check(&fixture, &merge_base),
         [
             stale("rs/app"),
             stale("rs/core"),
@@ -84,7 +83,7 @@ fn should_report_a_raise_that_another_merged_pull_request_made_stale() {
     Fixture::apply(&fixture.repository());
     fixture.commit();
 
-    assert_eq!(check(&fixture, &merged), Vec::<String>::new());
+    assert_eq!(check(&fixture, &merge_base), Vec::<String>::new());
     assert!(
         fixture
             .read("rs/core/Cargo.toml")

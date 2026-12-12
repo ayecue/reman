@@ -1,7 +1,3 @@
-//! In pull-request versioning the main branch is always in a prepared state: no change file raises versions from
-//! `pending`, every manifest version is the recorded one, and every change since a project's release is named by a
-//! change file that release or a later one consumed.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
@@ -10,22 +6,19 @@ use reman_es_core::{PathExt, VersionSource};
 use reman_vcs_core::{Checkout, CommitId};
 
 use super::Check;
-use super::pull_request::Comparison;
+use super::pull_request::VersionComparison;
 use crate::changes::ReleaseRecord;
 use crate::diff::Diff;
 use crate::release::plan::Change;
 
 const FIX: &str = "run `reman release prepare` in a pull request";
 
-/// Where a project's release starts. `versions` is the commit before its release, whose record its version starts
-/// from; `changes` is its release commit, after which its changes need change files of their own.
 #[derive(Eq, Ord, PartialEq, PartialOrd)]
 struct ReleaseStart {
-    versions: String,
-    changes: String,
+    version_base: String,
+    change_base: String,
 }
 
-/// The release records of the commits read, by commit.
 struct RecordCache<'g> {
     git: &'g dyn Checkout,
     path: PathBuf,
@@ -33,7 +26,7 @@ struct RecordCache<'g> {
 }
 
 impl Check<'_> {
-    pub(super) fn check_prepared_state(&mut self, next_release: Vec<Change>) -> Result<()> {
+    pub(super) fn check_release_readiness(&mut self, next_release: Vec<Change>) -> Result<()> {
         let folder = self.repository.changes();
         let record_path = folder.record_path();
 
@@ -66,15 +59,15 @@ impl Check<'_> {
 
         for (start, nodes) in starts {
             let nodes = nodes.intersection(&record_matches).copied().collect();
-            let version_record = records.read(&start.versions)?.cloned();
+            let version_record = records.read(&start.version_base)?.cloned();
 
-            self.check_versions_since(&*git, &start.versions, version_record.as_ref(), &nodes)?;
+            self.check_versions_since(&*git, &start.version_base, version_record.as_ref(), &nodes)?;
 
-            let change_record = records.read(&start.changes)?.cloned();
+            let change_record = records.read(&start.change_base)?.cloned();
 
             self.check_changes_since(
                 &*git,
-                &start.changes,
+                &start.change_base,
                 change_record.as_ref(),
                 &nodes,
                 &next_release,
@@ -84,7 +77,6 @@ impl Check<'_> {
         Ok(())
     }
 
-    /// Returns the projects whose version is the recorded one, and the projects versioned by their history.
     fn check_record_versions(&mut self, record: &ReleaseRecord) -> BTreeSet<usize> {
         let record_path = self.repository.changes().record_path().to_slash();
         let mut record_matches = BTreeSet::new();
@@ -117,7 +109,6 @@ impl Check<'_> {
         record_matches
     }
 
-    /// The versions of `nodes` are those the change files consumed since `start` produce.
     fn check_versions_since(
         &mut self,
         git: &dyn Checkout,
@@ -126,24 +117,23 @@ impl Check<'_> {
         nodes: &BTreeSet<usize>,
     ) -> Result<()> {
         let folder = self.repository.changes();
-        let Some(release_changes) = self.resolve_changes(folder.released_files_since(git, start))
+        let Some(release_changes) = self.resolve_changes(folder.release_files_since(git, start))
         else {
             return Ok(());
         };
-        let comparison = Comparison {
+        let comparison = VersionComparison {
             base: CommitId::short(start),
             changes: "the change files consumed since",
             fix: FIX.to_owned(),
         };
 
         if let Some(plan) = self.create_plan(&release_changes, start_record) {
-            self.check_raised_versions(&comparison, &plan, start_record, nodes)?;
+            self.check_version_raises(&comparison, &plan, start_record, nodes)?;
         }
 
         Ok(())
     }
 
-    /// The changes of `nodes` since `start` are named by change files consumed since or pending.
     fn check_changes_since(
         &mut self,
         git: &dyn Checkout,
@@ -153,7 +143,7 @@ impl Check<'_> {
         next_release: &[Change],
     ) -> Result<()> {
         let folder = self.repository.changes();
-        let Some(release_changes) = self.resolve_changes(folder.released_files_since(git, start))
+        let Some(release_changes) = self.resolve_changes(folder.release_files_since(git, start))
         else {
             return Ok(());
         };
@@ -194,15 +184,14 @@ impl Check<'_> {
 }
 
 impl RecordCache<'_> {
-    /// Follows the first-parent history of HEAD, on which a merge into the main branch is one commit, to the newest
-    /// commit that changed the record entry of `id`; the working tree counts as the newest commit. A commit that adds
-    /// the entry starts both. `None` when the working tree adds it.
+    /// First-parent history makes a merge into the main branch one release commit. The working tree counts as the
+    /// newest commit.
     fn find_release_start(&mut self, id: &str, entry: &str) -> Result<Option<ReleaseStart>> {
         let mut commit = self.git.head()?;
-        let start = |versions: &str, changes: &str| {
+        let start = |version_base: &str, change_base: &str| {
             Some(ReleaseStart {
-                versions: versions.to_owned(),
-                changes: changes.to_owned(),
+                version_base: version_base.to_owned(),
+                change_base: change_base.to_owned(),
             })
         };
 

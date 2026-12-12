@@ -36,7 +36,6 @@ pub struct VersionGroupConflict {
     pub versions: Vec<(String, String)>,
 }
 
-/// Where a manifest-versioned project's version starts: its manifest, or the release record.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum VersionStart {
     Manifest,
@@ -142,8 +141,6 @@ impl Plan {
         Self::build(repository, changes, record, VersionStart::Manifest)
     }
 
-    /// Starts every project the record names at its recorded version instead of its manifest version, so the plan
-    /// gives the versions a release from that record produces.
     pub fn from_record(
         repository: &Repository,
         changes: &[Change],

@@ -1,5 +1,5 @@
-mod prepared_state;
 mod pull_request;
+mod release_readiness;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -28,7 +28,6 @@ pub struct Check<'a> {
     report: Report,
 }
 
-/// Which changes `check` compares, and with what.
 #[derive(Clone, Copy)]
 enum ChangeScope<'b> {
     Base(&'b str),
@@ -37,7 +36,6 @@ enum ChangeScope<'b> {
 }
 
 impl<'a> Check<'a> {
-    /// Without a base in pull-request versioning, also checks that the repository is in a prepared state.
     pub fn run(repository: &'a Repository, base: Option<&str>) -> Result<Report> {
         let scope = match base.filter(|base| !base.is_empty()) {
             Some(base) => ChangeScope::Base(base),
@@ -47,7 +45,6 @@ impl<'a> Check<'a> {
         Self::run_scope(repository, scope)
     }
 
-    /// The check `release prepare` runs: the changes since the last release need change files.
     pub fn run_before_prepare(repository: &'a Repository) -> Result<Report> {
         Self::run_scope(repository, ChangeScope::NextRelease)
     }
@@ -216,7 +213,7 @@ impl<'a> Check<'a> {
         if self.repository.settings.versioning == VersionRaise::PullRequest {
             match scope {
                 ChangeScope::Base(base) => return self.check_pull_request(base, changes),
-                ChangeScope::LastRelease => return self.check_prepared_state(changes),
+                ChangeScope::LastRelease => return self.check_release_readiness(changes),
                 ChangeScope::NextRelease => {}
             }
         }
@@ -233,7 +230,6 @@ impl<'a> Check<'a> {
         Ok(())
     }
 
-    /// Reports an unreadable change file as an error.
     fn resolve_changes(&mut self, files: Result<Vec<ChangeFile>>) -> Option<Vec<Change>> {
         let changes = files.and_then(|files| {
             files

@@ -76,8 +76,7 @@ impl<'a> ChangeFolder<'a> {
         Ok(files)
     }
 
-    /// The change files that release folders have and `base` lacks: the ones `release prepare` consumed since `base`.
-    pub fn released_files_since(&self, git: &dyn Checkout, base: &str) -> Result<Vec<ChangeFile>> {
+    pub fn release_files_since(&self, git: &dyn Checkout, base: &str) -> Result<Vec<ChangeFile>> {
         let mut files = Vec::new();
 
         for path in git.diff_paths(base)? {
