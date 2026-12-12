@@ -36,6 +36,12 @@ pub struct VersionGroupConflict {
     pub versions: Vec<(String, String)>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum VersionStart {
+    Manifest,
+    Record,
+}
+
 #[derive(Clone, Debug)]
 pub struct Note {
     pub level: Level,
@@ -132,6 +138,23 @@ impl Plan {
         changes: &[Change],
         record: Option<&ReleaseRecord>,
     ) -> Result<Plan> {
+        Self::build(repository, changes, record, VersionStart::Manifest)
+    }
+
+    pub fn from_record(
+        repository: &Repository,
+        changes: &[Change],
+        record: Option<&ReleaseRecord>,
+    ) -> Result<Plan> {
+        Self::build(repository, changes, record, VersionStart::Record)
+    }
+
+    fn build(
+        repository: &Repository,
+        changes: &[Change],
+        record: Option<&ReleaseRecord>,
+        start: VersionStart,
+    ) -> Result<Plan> {
         let mut notes: BTreeMap<usize, Vec<Note>> = BTreeMap::new();
 
         for change in changes {
@@ -144,7 +167,7 @@ impl Plan {
 
         for node in repository.node_order() {
             if let Some(notes) = notes.remove(&node) {
-                releases.push(Release::new(repository, node, notes, record)?);
+                releases.push(Release::new(repository, node, notes, record, start)?);
             }
         }
 
@@ -306,6 +329,7 @@ impl Release {
         node: usize,
         notes: Vec<Note>,
         record: Option<&ReleaseRecord>,
+        start: VersionStart,
     ) -> Result<Self> {
         let package = &repository.nodes[node];
         let level = notes
@@ -313,6 +337,7 @@ impl Release {
             .map(|note| note.level)
             .max()
             .unwrap_or(Level::None);
+        let record_version = record.and_then(|record| record.versions.get(&package.id));
         let current = package
             .package
             .version
@@ -320,19 +345,21 @@ impl Release {
             .with_context(|| format!("{} has no version", package.id))?;
         let (previous, version) = match package.language.version_scheme().source() {
             VersionSource::Manifest => {
-                let semver_version = semver::Version::parse(&current).with_context(|| {
-                    format!("{}: `{current}` is not a semver version", package.id)
+                let previous = match record_version {
+                    Some(version) if start == VersionStart::Record => version.clone(),
+                    _ => current,
+                };
+                let semver_version = semver::Version::parse(&previous).with_context(|| {
+                    format!("{}: `{previous}` is not a semver version", package.id)
                 })?;
+                let version = level.bump(&semver_version).to_string();
 
-                (current.clone(), level.bump(&semver_version).to_string())
+                (previous, version)
             }
-            VersionSource::History => {
-                let previous = record
-                    .and_then(|record| record.versions.get(&package.id))
-                    .cloned();
-
-                (previous.unwrap_or_else(|| current.clone()), current)
-            }
+            VersionSource::History => (
+                record_version.cloned().unwrap_or_else(|| current.clone()),
+                current,
+            ),
         };
 
         Ok(Release {

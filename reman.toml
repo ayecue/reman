@@ -2,6 +2,7 @@
 github = "ayecue/reman"
 tag = "{name}/v{version}"
 changes = ".changes"
+versioning = "pull-request"
 
 [repository.project]
 changelog = "CHANGELOG.md"

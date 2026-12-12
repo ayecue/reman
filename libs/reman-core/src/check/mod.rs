@@ -1,10 +1,15 @@
+mod pull_request;
+mod release_readiness;
+
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use anyhow::Result;
 use reman_es_core::{PathExt, Scope, VersionSource};
 use reman_vcs_core::CommitId;
 
-use crate::changes::{Level, ReleaseRecord};
+use crate::changes::{ChangeFile, Level, ReleaseRecord};
+use crate::config::VersionRaise;
 use crate::diff::Diff;
 use crate::release::plan::{Change, Plan, VersionGroupConflict};
 use crate::repository::{Repository, Via};
@@ -23,8 +28,28 @@ pub struct Check<'a> {
     report: Report,
 }
 
+#[derive(Clone, Copy)]
+enum ChangeScope<'b> {
+    Base(&'b str),
+    LastRelease,
+    NextRelease,
+}
+
 impl<'a> Check<'a> {
     pub fn run(repository: &'a Repository, base: Option<&str>) -> Result<Report> {
+        let scope = match base.filter(|base| !base.is_empty()) {
+            Some(base) => ChangeScope::Base(base),
+            None => ChangeScope::LastRelease,
+        };
+
+        Self::run_scope(repository, scope)
+    }
+
+    pub fn run_before_prepare(repository: &'a Repository) -> Result<Report> {
+        Self::run_scope(repository, ChangeScope::NextRelease)
+    }
+
+    fn run_scope(repository: &'a Repository, scope: ChangeScope<'_>) -> Result<Report> {
         let mut check = Check {
             repository,
             report: Report::default(),
@@ -37,7 +62,7 @@ impl<'a> Check<'a> {
         check.check_dev_packages();
         check.check_development_workspaces();
         check.check_changelogs();
-        check.check_changes(base)?;
+        check.check_changes(scope)?;
 
         Ok(check.report)
     }
@@ -175,22 +200,23 @@ impl<'a> Check<'a> {
         }
     }
 
-    fn check_changes(&mut self, base: Option<&str>) -> Result<()> {
+    fn check_changes(&mut self, scope: ChangeScope<'_>) -> Result<()> {
         let folder = self.repository.changes();
-        let changes = folder.files().and_then(|files| {
-            files
-                .iter()
-                .map(|file| Change::resolve(self.repository, file))
-                .collect()
-        });
-        let changes: Vec<Change> = match changes {
-            Ok(changes) => changes,
-            Err(error) => {
-                self.report.errors.push(format!("{error:#}"));
-
-                return Ok(());
-            }
+        let Some(changes) = self.resolve_changes(folder.files()) else {
+            return Ok(());
         };
+        let base = match scope {
+            ChangeScope::Base(base) => Some(base),
+            ChangeScope::LastRelease | ChangeScope::NextRelease => None,
+        };
+
+        if self.repository.settings.versioning == VersionRaise::PullRequest {
+            match scope {
+                ChangeScope::Base(base) => return self.check_pull_request(base, changes),
+                ChangeScope::LastRelease => return self.check_release_readiness(changes),
+                ChangeScope::NextRelease => {}
+            }
+        }
 
         self.check_declared_versions(&changes, folder.record()?.as_ref());
         self.check_version_groups(&changes, folder.record()?.as_ref());
@@ -204,9 +230,27 @@ impl<'a> Check<'a> {
         Ok(())
     }
 
+    fn resolve_changes(&mut self, files: Result<Vec<ChangeFile>>) -> Option<Vec<Change>> {
+        let changes = files.and_then(|files| {
+            files
+                .iter()
+                .map(|file| Change::resolve(self.repository, file))
+                .collect()
+        });
+
+        match changes {
+            Ok(changes) => Some(changes),
+            Err(error) => {
+                self.report.errors.push(format!("{error:#}"));
+
+                None
+            }
+        }
+    }
+
     /// Use the last release as the base when it follows `base`, because its change files cover earlier commits.
     fn diff_base(&self, base: Option<&str>) -> Result<Option<String>> {
-        let Some(base) = base.filter(|base| !base.is_empty()) else {
+        let Some(base) = base else {
             return Ok(None);
         };
         let release = Diff::find_release_base(self.repository)?;
@@ -285,22 +329,26 @@ impl<'a> Check<'a> {
                 continue;
             }
 
-            let sample = files
-                .iter()
-                .take(SAMPLE_FILES)
-                .map(|file| file.to_slash())
-                .collect::<Vec<_>>();
-            let more = match files.len().checked_sub(SAMPLE_FILES) {
-                Some(count) if count > 0 => format!(" and {count} more"),
-                _ => String::new(),
-            };
-
             self.report.errors.push(format!(
-                "{id} changed since {} ({}{more}) but no change file names it (`reman change {id}:<level>`, `none` if it needs no release)",
+                "{id} changed since {} ({}) but no change file names it (`reman change {id}:<level>`, `none` if it needs no release)",
                 CommitId::short(&diff.base),
-                sample.join(", "),
+                Self::describe_files(files),
             ));
         }
+    }
+
+    fn describe_files(files: &[PathBuf]) -> String {
+        let sample = files
+            .iter()
+            .take(SAMPLE_FILES)
+            .map(|file| file.to_slash())
+            .collect::<Vec<_>>();
+        let more = match files.len().checked_sub(SAMPLE_FILES) {
+            Some(count) if count > 0 => format!(" and {count} more"),
+            _ => String::new(),
+        };
+
+        format!("{}{more}", sample.join(", "))
     }
 
     fn check_orphans(&mut self, diff: &Diff) {

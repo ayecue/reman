@@ -111,7 +111,7 @@ fn should_create_the_release_of_an_app_on_the_host() {
 }
 
 #[test]
-fn should_skip_an_app_whose_tag_the_host_has() {
+fn should_refuse_an_app_whose_tag_only_the_host_has() {
     let fixture = create_diamond();
 
     fixture.host.add_tag("app/v0.1.0");
@@ -124,12 +124,79 @@ fn should_skip_an_app_whose_tag_the_host_has() {
         ..PublishOptions::default()
     };
 
-    let publications = Publisher::new(&repository, &options)
+    let error = Publisher::new(&repository, &options)
         .unwrap()
         .publish(&mut Vec::new())
-        .unwrap();
+        .err()
+        .unwrap()
+        .to_string();
 
-    assert!(publications.is_empty());
+    assert_eq!(
+        error,
+        "owner/name has the tag app/v0.1.0, which the checkout lacks: fetch the tags (`git fetch --tags`) and publish again"
+    );
+}
+
+#[test]
+fn should_create_the_missing_release_of_a_tag_at_head_when_publishing_again() {
+    let fixture = create_diamond();
+    let options = PublishOptions {
+        variables: VariableTable::new(BTreeMap::from([(
+            MemoryHost::TOKEN_VARIABLE.to_owned(),
+            "token".to_owned(),
+        )])),
+        ..PublishOptions::default()
+    };
+    let publish = || {
+        let mut log = Vec::new();
+        let publications = Publisher::new(&fixture.repository(), &options)
+            .unwrap()
+            .publish(&mut log)
+            .map(|publications| {
+                publications
+                    .iter()
+                    .map(|app| (app.tag.clone(), app.is_new))
+                    .collect::<Vec<_>>()
+            })
+            .map_err(|error| error.to_string());
+
+        (publications, String::from_utf8(log).unwrap())
+    };
+
+    fixture.host.set_release_failure(true);
+
+    let (failure, _) = publish();
+
+    assert_eq!(
+        (failure, fixture.host.tags(), fixture.host.releases().len()),
+        (
+            Err("creating the release app/v0.1.0 failed".to_owned()),
+            vec!["app/v0.1.0".to_owned()],
+            0
+        )
+    );
+
+    fixture.host.set_release_failure(false);
+    fixture.tag("app/v0.1.0");
+
+    let (rerun, log) = publish();
+
+    assert_eq!(rerun, Ok(vec![("app/v0.1.0".to_owned(), true)]));
+    assert!(
+        log.contains("creating: release \"app 0.1.0\" of the tag app/v0.1.0, which names HEAD"),
+        "{log}"
+    );
+
+    let (repeat, log) = publish();
+
+    assert_eq!(
+        (repeat, fixture.host.releases().len()),
+        (Ok(vec![("app/v0.1.0".to_owned(), false)]), 1)
+    );
+    assert!(
+        log.contains("tagged and released at HEAD already: app/v0.1.0"),
+        "{log}"
+    );
 }
 
 #[test]

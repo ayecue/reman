@@ -8,7 +8,7 @@ output is excluded. Unknown configuration keys are errors. reman's own
 
 | Table | Location and purpose |
 |---|---|
-| `[repository]` | Root only, once. Names the hosted repository under its host's name, such as `github = "owner/name"`, and sets the release `tag` template (default `{name}/v{version}`), and the `changes` folder (default `.changes`). `{name}` and `{version}` are substituted in tags. |
+| `[repository]` | Root only, once. Names the hosted repository under its host's name, such as `github = "owner/name"`, and sets the release `tag` template (default `{name}/v{version}`), the `changes` folder (default `.changes`). `{name}` and `{version}` are substituted in tags. |
 | `[repository.project]` | Root defaults for every project's `changelog` and `skip`. |
 | `[languages.<language>]` | Root settings of a language: `publish = true` to upload its released packages to the package manager's registry in `release publish`, package `select` strings, `[tasks]` over the ones the ecosystem and package manager bring, and `package-manager` when the files of a workspace don't decide it. Other keys are the ecosystem's own: for a language versioned by its history (such as typeport's duplex and schema), `lock` is the command `release prepare` runs to lock released versions; `{folders}` expands to the folders it locks. |
 | `[workspace]` | Declares the `language`, the name or prefix of a registered ecosystem, such as `"rust"`, `"typescript"` or `"dotnet"`, or one a plugin serves. `prefix` replaces the language prefix in package IDs to distinguish identical package names across workspaces of that language. `development = true` forbids projects in a fixture/test-only workspace. The root file can declare a workspace too, for a Cargo workspace at the repository root; its `[tasks]` stay the repository's, and `[languages.<language>.tasks]` add tasks to the workspace. |
@@ -75,7 +75,7 @@ error because it is neither pending nor released.
 ## Checks and change attribution
 
 ```sh
-reman check [--since REV]
+reman check [--base REV]
 ```
 
 Checks cover configuration/package consistency, valid versions and change
@@ -85,8 +85,10 @@ a release is named by a pending change file. Every normal dependency or `uses`
 target shipped by a project must itself be a project.
 
 The default diff base is the last commit that wrote `.changes/release.toml`,
-or HEAD when no such commit exists. `--since REV` selects another base for
-change-file coverage. The diff includes uncommitted and untracked files.
+or HEAD when no such commit exists. `--base REV` selects another base for
+change-file coverage, such as the branch a pull request merges into; the last release stays the base when it
+follows `REV`. The diff includes uncommitted and untracked files. In
+[pull-request versioning](#pull-request-versioning), `--base` checks the version raise of the pull request.
 
 - A file belongs to the innermost package containing it, or to packages that
   read its folder.
@@ -96,6 +98,48 @@ change-file coverage. The diff includes uncommitted and untracked files.
   count for task selection with `--since`.
 - Lockfile changes are attributed to packages whose resolved dependency
   closure changed.
+
+## Pull-request versioning
+
+With `versioning = "pull-request"` in `[repository]`, each pull request raises the versions of its own changes: its
+author writes the change files and runs `reman release prepare` in the branch, which commits the versions, the
+changelogs, the release record and the consumed change files with the pull request. Merging it publishes the new
+versions (`reman release publish` on the main branch).
+
+`reman check --base origin/main`, run on the head of the pull request, then fails when:
+
+- **the branch is not up to date**: the head of `origin/main` is not in the history of HEAD. Rebase the branch onto
+  the base or merge the base into it; the other checks wait until it is.
+- **a version differs from the raise its changes produce.** The check recomputes the raise as `release prepare`
+  computes it, dependents and version groups included, from the release record of the base and the change files of
+  the pull request: the files it consumed, which `release prepare` moved into a dated folder of `.changes/` that the
+  base lacks, and the pending ones. It names the project, its version and the expected version, for example
+  ``rs/reman-core is 0.1.1, expected 0.1.2: origin/main records 0.1.1 and the branch's changes raise it `patch`; run
+  `reman release prepare` on top of origin/main`` after another pull request raised the same project first. A raised
+  project also needs its version in the release record and its changelog section, and a change file that raises a
+  version may not stay pending.
+- **a changed project has no change file**, as without pull-request versioning. A file whose only difference from the
+  base is the version raise, such as a manifest version, a dependency requirement or a lock file entry, doesn't count.
+
+A pull request that needs no release passes without `release prepare`: a pending change file that names its projects
+`none` releases nothing, and a pull request that changes no project needs none. A project the base's record doesn't
+name yet is noted, not checked. In the default `release` versioning, `check` behaves as described above with or
+without `--base`, and so does the check `release prepare` runs first.
+
+Without `--base`, as on the main branch and before publishing, `check` requires the prepared state of a branch whose
+every change came through a prepared pull request, and names `run reman release prepare in a pull request` as the fix.
+It fails when:
+
+- a pending change file raises versions;
+- a manifest version differs from `.changes/release.toml`;
+- a version differs from the one its release produces: the record before its release commit, raised by the change files
+  consumed since. The release commit of a project is the newest commit on the first-parent history of HEAD that
+  changed its record entry; a merged pull request is one commit there;
+- a project changed after its release commit, and neither a change file consumed since nor a pending one names it.
+  As in a pull request, a file whose only difference is a version raise doesn't count.
+
+To redo a stale raise, commit the raise on its own: rebase onto the base, drop that commit, and run
+`reman release prepare` again.
 
 ## Release planning and preparation
 
@@ -166,8 +210,10 @@ dependencies and waits for each to reach the index. The first release of a proje
 matches the release record and whose tag does not already exist, publication creates an annotated tag at HEAD
 through the host's API and then creates its release from the matching changelog
 section. The tag is created even for `--draft`. The configured `latest` app
-becomes the repository's latest release. Existing local or remote tags are
-skipped.
+becomes the repository's latest release. A tag that names HEAD without a release, such as one a run created before it
+stopped, gets its release. A tag that names an earlier commit of HEAD's history marks a version
+released before and is skipped. A tag that names a commit outside HEAD's history, or that the host has and the
+checkout lacks, stops publication with an error.
 
 **Tokens.** Uploads need the registry's token (`CARGO_REGISTRY_TOKEN` for crates.io, read by `cargo publish` itself),
 and the host its token (`GITHUB_TOKEN` or `GH_TOKEN`, with contents-write permission). `--env-file .env` reads them
@@ -186,10 +232,10 @@ private repository can make existing tags appear missing. A real publication can
 
 Both modes print a JSON array of publications with `id`, `name`, `version`,
 `tag`, `path`, `language`, `latest` (the configured `latest` app), and `is_new`
-for downstream build pipelines. An app whose tag already names HEAD is listed
+for downstream build pipelines. An app whose tag and release already exist at HEAD is listed
 with `is_new: false` and nothing is created for it, so a repeated run at the
 same commit, such as a retried pipeline, lists the same apps. An app whose tag
-names another commit is not listed. A repeated run also skips the versions the registries already have.
+names an earlier commit is not listed. A repeated run also skips the versions the registries already have.
 
 ## Tasks
 

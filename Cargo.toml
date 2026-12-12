@@ -3,7 +3,7 @@ resolver = "3"
 members = ["apps/*", "libs/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 rust-version = "1.93"
@@ -15,25 +15,23 @@ include = ["/src/**/*", "/CHANGELOG.md", "/LICENSE"]
 # Path dependencies carry the workspace version, which `cargo package` writes into the packages. Crates name
 # reman-test-support in their dev-dependencies by path alone: a versioned dev-dependency on a crate that depends on them
 # would make a cycle that `cargo package --workspace` can't order.
-reman-cli = { version = "0.1.0", path = "apps/reman-cli" }
-reman-core = { version = "0.1.0", path = "libs/reman-core" }
-reman-es-core = { version = "0.1.0", path = "libs/reman-es-core" }
-reman-es-dotnet = { version = "0.1.0", path = "libs/reman-es-dotnet" }
-reman-es-rust = { version = "0.1.0", path = "libs/reman-es-rust" }
-reman-es-typescript = { version = "0.1.0", path = "libs/reman-es-typescript" }
-reman-host-core = { version = "0.1.0", path = "libs/reman-host-core" }
-reman-host-github = { version = "0.1.0", path = "libs/reman-host-github" }
-reman-pm-cargo = { version = "0.1.0", path = "libs/reman-pm-cargo" }
-reman-pm-core = { version = "0.1.0", path = "libs/reman-pm-core" }
-reman-pm-dotnet = { version = "0.1.0", path = "libs/reman-pm-dotnet" }
-reman-pm-npm = { version = "0.1.0", path = "libs/reman-pm-npm" }
-reman-pm-pnpm = { version = "0.1.0", path = "libs/reman-pm-pnpm" }
-reman-test-support = { version = "0.1.0", path = "libs/reman-test-support" }
-reman-vcs-core = { version = "0.1.0", path = "libs/reman-vcs-core" }
-reman-vcs-git = { version = "0.1.0", path = "libs/reman-vcs-git" }
-reman-worker = { version = "0.1.0", path = "libs/reman-worker" }
-reman-worker-client = { version = "0.1.0", path = "libs/reman-worker-client" }
-reman-worker-protocol = { version = "0.1.0", path = "libs/reman-worker-protocol" }
+reman-core = { version = "0.2.0", path = "libs/reman-core" }
+reman-es-core = { version = "0.2.0", path = "libs/reman-es-core" }
+reman-es-dotnet = { version = "0.2.0", path = "libs/reman-es-dotnet" }
+reman-es-rust = { version = "0.2.0", path = "libs/reman-es-rust" }
+reman-es-typescript = { version = "0.2.0", path = "libs/reman-es-typescript" }
+reman-host-core = { version = "0.2.0", path = "libs/reman-host-core" }
+reman-host-github = { version = "0.2.0", path = "libs/reman-host-github" }
+reman-pm-cargo = { version = "0.2.0", path = "libs/reman-pm-cargo" }
+reman-pm-core = { version = "0.2.0", path = "libs/reman-pm-core" }
+reman-pm-dotnet = { version = "0.2.0", path = "libs/reman-pm-dotnet" }
+reman-pm-npm = { version = "0.2.0", path = "libs/reman-pm-npm" }
+reman-pm-pnpm = { version = "0.2.0", path = "libs/reman-pm-pnpm" }
+reman-vcs-core = { version = "0.2.0", path = "libs/reman-vcs-core" }
+reman-vcs-git = { version = "0.2.0", path = "libs/reman-vcs-git" }
+reman-worker = { version = "0.2.0", path = "libs/reman-worker" }
+reman-worker-client = { version = "0.2.0", path = "libs/reman-worker-client" }
+reman-worker-protocol = { version = "0.2.0", path = "libs/reman-worker-protocol" }
 
 duplex-core = "0.1.0"
 duplex-driver-stream = "0.1.0"

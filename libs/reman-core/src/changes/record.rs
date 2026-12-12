@@ -5,7 +5,7 @@ use indexmap::IndexMap;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReleaseRecord {
     pub date: Date,
@@ -22,9 +22,11 @@ impl ReleaseRecord {
 
         let text = std::fs::read_to_string(path)?;
 
-        toml::from_str(&text)
-            .map(Some)
-            .with_context(|| format!("parsing {}", path.display()))
+        Self::parse(&text, &path.display().to_string()).map(Some)
+    }
+
+    pub fn parse(text: &str, origin: &str) -> Result<Self> {
+        toml::from_str(text).with_context(|| format!("parsing {origin}"))
     }
 
     pub fn render(&self) -> Result<String> {

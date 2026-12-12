@@ -235,13 +235,20 @@ fn should_not_publish_an_app_whose_tag_names_an_earlier_commit() {
         offline: true,
         ..PublishOptions::default()
     };
+    let mut log = Vec::new();
 
     let publications = Publisher::new(&repository, &options)
         .unwrap()
-        .publish(&mut Vec::new())
+        .publish(&mut log)
         .unwrap();
 
+    let log = String::from_utf8(log).unwrap();
+
     assert!(publications.is_empty());
+    assert!(
+        log.contains("released before: app/v0.1.0 names the earlier commit "),
+        "{log}"
+    );
 }
 
 #[test]

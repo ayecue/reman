@@ -143,8 +143,8 @@ impl Command {
                     .create(&projects, &message)?
                     .save(dry_run)?;
             }
-            Command::Check { since } => {
-                let report = Check::run(repository, since.as_deref())?;
+            Command::Check { base } => {
+                let report = Check::run(repository, base.as_deref())?;
 
                 Self::print_report(&report);
 
@@ -164,7 +164,7 @@ impl Command {
                 no_check,
             }) => {
                 if !no_check {
-                    let report = Check::run(repository, None)?;
+                    let report = Check::run_before_prepare(repository)?;
 
                     if !report.errors.is_empty() {
                         Self::print_report(&Report {

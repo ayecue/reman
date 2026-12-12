@@ -94,8 +94,28 @@ impl RemoteRepository for GitHubRepository {
         }
     }
 
-    /// Create the annotated tag first because GitHub draft releases do not create their tag.
-    fn create_release(&self, release: &Release<'_>) -> Result<()> {
+    /// GitHub finds a draft release by its tag only in the release list, whose first page has the newest releases.
+    fn has_release(&self, tag: &str) -> Result<bool> {
+        let repository = self.client.repos(&self.owner, &self.name);
+        let releases = repository.releases();
+
+        self.runtime
+            .block_on(async {
+                match releases.get_by_tag(tag).await {
+                    Ok(_) => return Ok(true),
+                    Err(octocrab::Error::GitHub { source, .. }) if source.status_code == 404 => {}
+                    Err(error) => return Err(error),
+                }
+
+                let page = releases.list().per_page(100).send().await?;
+
+                Ok(page.items.iter().any(|release| release.tag_name == tag))
+            })
+            .with_context(|| format!("reading the release of {tag}"))
+    }
+
+    /// GitHub draft releases do not create their tag.
+    fn create_tag(&self, release: &Release<'_>) -> Result<()> {
         let repository = self.client.repos(&self.owner, &self.name);
         let tag_route = format!("/repos/{}/{}/git/tags", self.owner, self.name);
         let tag_body = json!({
@@ -104,30 +124,40 @@ impl RemoteRepository for GitHubRepository {
             "object": release.commit,
             "type": "commit",
         });
+
+        self.runtime
+            .block_on(async {
+                let tag: TagObject = self.client.post(tag_route, Some(&tag_body)).await?;
+
+                repository
+                    .create_ref(&Reference::Tag(release.tag.to_owned()), tag.sha)
+                    .await?;
+
+                Ok::<_, octocrab::Error>(())
+            })
+            .with_context(|| format!("creating the tag {}", release.tag))
+    }
+
+    fn create_release(&self, release: &Release<'_>) -> Result<()> {
         let latest = if release.latest {
             MakeLatest::True
         } else {
             MakeLatest::False
         };
 
-        self.runtime.block_on(async {
-            let tag: TagObject = self.client.post(tag_route, Some(&tag_body)).await?;
-
-            repository
-                .create_ref(&Reference::Tag(release.tag.to_owned()), tag.sha)
-                .await?;
-            repository
-                .releases()
-                .create(release.tag)
-                .name(release.title)
-                .body(release.notes)
-                .draft(release.draft)
-                .make_latest(latest)
-                .send()
-                .await?;
-
-            Ok::<_, octocrab::Error>(())
-        })?;
+        self.runtime
+            .block_on(
+                self.client
+                    .repos(&self.owner, &self.name)
+                    .releases()
+                    .create(release.tag)
+                    .name(release.title)
+                    .body(release.notes)
+                    .draft(release.draft)
+                    .make_latest(latest)
+                    .send(),
+            )
+            .with_context(|| format!("creating the release of {}", release.tag))?;
 
         Ok(())
     }

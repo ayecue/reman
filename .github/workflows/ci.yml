@@ -58,7 +58,32 @@ jobs:
         run: cargo +nightly fmt --all --check
       - name: Tests
         run: cargo nextest run --workspace --no-tests=warn --no-fail-fast
-      - name: reman check
-        run: cargo reman check
       - name: Protocol history and bindings
         run: cargo reman lint --task histories --task bindings --task dependency-versions
+
+  release-check:
+    name: Release check
+    runs-on: ubuntu-24.04
+    steps:
+      # The history check needs the pull request head and full base history, not GitHub's merge commit.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust
+          save-if: false
+      - name: reman check
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            cargo reman check --base "origin/$BASE_REF"
+          else
+            cargo reman check
+          fi

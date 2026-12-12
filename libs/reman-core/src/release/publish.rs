@@ -417,23 +417,6 @@ impl<'a> Publisher<'a> {
             is_new: true,
         };
 
-        if let Some(tag_commit) = self.git.tag_commit(&tag)? {
-            if tag_commit != commit {
-                return Ok(None);
-            }
-
-            writeln!(log, "tagged at HEAD already: {tag}")?;
-
-            return Ok(Some(Publication {
-                is_new: false,
-                ..publication
-            }));
-        }
-
-        if self.has_tag(&tag)? {
-            return Ok(None);
-        }
-
         let changelog = std::fs::read_to_string(self.repository.root.join(node.changelog()))
             .unwrap_or_default();
         let notes = Changelog::new(&changelog)
@@ -448,28 +431,95 @@ impl<'a> Publisher<'a> {
             draft: self.options.draft,
             latest,
         };
+        let log_action = if self.options.dry_run {
+            "would create: "
+        } else {
+            "creating: "
+        };
+        let release_attributes = format!(
+            "{}{}",
+            if release.draft { " (draft)" } else { "" },
+            if release.latest { " (latest)" } else { "" },
+        );
+
+        if let Some(tag_commit) = self.git.tag_commit(&tag)? {
+            if tag_commit != commit {
+                if !self.git.is_ancestor(&tag_commit, commit)? {
+                    bail!(
+                        "the tag {tag} names {}, which HEAD {} doesn't contain: publish from a commit that contains it, or delete the tag",
+                        CommitId::short(&tag_commit),
+                        CommitId::short(commit)
+                    );
+                }
+
+                writeln!(
+                    log,
+                    "released before: {tag} names the earlier commit {}",
+                    CommitId::short(&tag_commit)
+                )?;
+
+                return Ok(None);
+            }
+
+            let Some(host_repository) = &self.host_repository else {
+                writeln!(
+                    log,
+                    "tagged at HEAD already: {tag} (its release is not looked up offline)"
+                )?;
+
+                return Ok(Some(Publication {
+                    is_new: false,
+                    ..publication
+                }));
+            };
+
+            if host_repository.has_release(&tag)? {
+                writeln!(log, "tagged and released at HEAD already: {tag}")?;
+
+                return Ok(Some(Publication {
+                    is_new: false,
+                    ..publication
+                }));
+            }
+
+            writeln!(
+                log,
+                "{log_action}release \"{title}\" of the tag {tag}, which names HEAD{release_attributes}"
+            )?;
+
+            if !self.options.dry_run {
+                host_repository.create_release(&release)?;
+            }
+
+            return Ok(Some(publication));
+        }
+
+        if self.has_tag(&tag)? {
+            bail!(
+                "{} has the tag {tag}, which the checkout lacks: fetch the tags (`git fetch --tags`) and publish again",
+                self.repository
+                    .host()
+                    .map_or("the host", |(_, repository)| repository)
+            );
+        }
 
         writeln!(
             log,
-            "{}tag {tag} at {} and release \"{title}\" on {}{}{}",
-            if self.options.dry_run {
-                "would create: "
-            } else {
-                "creating: "
-            },
+            "{log_action}tag {tag} at {} and release \"{title}\" on {}{release_attributes}",
             CommitId::short(commit),
             self.repository
                 .host()
                 .map_or("no host", |(_, repository)| repository),
-            if release.draft { " (draft)" } else { "" },
-            if release.latest { " (latest)" } else { "" },
         )?;
 
         if !self.options.dry_run {
-            self.host_repository
+            let host_repository = self
+                .host_repository
                 .as_ref()
-                .context("publishing needs the host (drop --offline)")?
-                .create_release(&release)?;
+                .context("publishing needs the host (drop --offline)")?;
+
+            host_repository.create_tag(&release)?;
+            host_repository.create_release(&release)?;
         }
 
         Ok(Some(publication))

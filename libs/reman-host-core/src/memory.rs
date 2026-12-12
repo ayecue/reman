@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 
 use super::{Host, Release, RemoteRepository};
 
@@ -15,6 +15,7 @@ struct MemoryHostState {
     tags: BTreeSet<String>,
     releases: Vec<MemoryRelease>,
     tokens: Vec<Option<String>>,
+    has_release_failure: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -47,6 +48,14 @@ impl MemoryHost {
 
     pub fn releases(&self) -> Vec<MemoryRelease> {
         self.lock().releases.clone()
+    }
+
+    pub fn tags(&self) -> Vec<String> {
+        self.lock().tags.iter().cloned().collect()
+    }
+
+    pub fn set_release_failure(&self, has_failure: bool) {
+        self.lock().has_release_failure = has_failure;
     }
 
     fn lock(&self) -> MutexGuard<'_, MemoryHostState> {
@@ -82,10 +91,36 @@ impl RemoteRepository for MemoryRemoteRepository {
         Ok(self.host.lock().tags.contains(tag))
     }
 
+    fn has_release(&self, tag: &str) -> Result<bool> {
+        Ok(self
+            .host
+            .lock()
+            .releases
+            .iter()
+            .any(|release| release.tag == tag))
+    }
+
+    fn create_tag(&self, release: &Release<'_>) -> Result<()> {
+        let mut state = self.host.lock();
+
+        if !state.tags.insert(release.tag.to_owned()) {
+            bail!("the tag {} exists", release.tag);
+        }
+
+        Ok(())
+    }
+
     fn create_release(&self, release: &Release<'_>) -> Result<()> {
         let mut state = self.host.lock();
 
-        state.tags.insert(release.tag.to_owned());
+        if state.has_release_failure {
+            bail!("creating the release {} failed", release.tag);
+        }
+
+        if !state.tags.contains(release.tag) {
+            bail!("the release {} has no tag", release.tag);
+        }
+
         state.releases.push(MemoryRelease {
             repository: self.repository.clone(),
             tag: release.tag.to_owned(),

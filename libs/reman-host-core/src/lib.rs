@@ -20,6 +20,10 @@ pub trait Host: Send + Sync {
 pub trait RemoteRepository {
     fn has_tag(&self, tag: &str) -> Result<bool>;
 
+    fn has_release(&self, tag: &str) -> Result<bool>;
+
+    fn create_tag(&self, release: &Release<'_>) -> Result<()>;
+
     fn create_release(&self, release: &Release<'_>) -> Result<()>;
 }
 

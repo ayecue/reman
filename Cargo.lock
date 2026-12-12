@@ -2576,7 +2576,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "reman-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2594,11 +2594,12 @@ dependencies = [
  "reman-vcs-git",
  "reman-worker-client",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
 name = "reman-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "gray_matter",
@@ -2621,7 +2622,7 @@ dependencies = [
 
 [[package]]
 name = "reman-es-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "globset",
@@ -2633,7 +2634,7 @@ dependencies = [
 
 [[package]]
 name = "reman-es-dotnet"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "regex",
@@ -2643,7 +2644,7 @@ dependencies = [
 
 [[package]]
 name = "reman-es-rust"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "indexmap",
@@ -2656,7 +2657,7 @@ dependencies = [
 
 [[package]]
 name = "reman-es-typescript"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "jsonc-parser",
@@ -2666,14 +2667,14 @@ dependencies = [
 
 [[package]]
 name = "reman-host-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
 ]
 
 [[package]]
 name = "reman-host-github"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "octocrab",
@@ -2685,7 +2686,7 @@ dependencies = [
 
 [[package]]
 name = "reman-pm-cargo"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "cargo-lock",
@@ -2704,7 +2705,7 @@ dependencies = [
 
 [[package]]
 name = "reman-pm-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "reman-es-core",
@@ -2715,7 +2716,7 @@ dependencies = [
 
 [[package]]
 name = "reman-pm-dotnet"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "reman-core",
@@ -2727,7 +2728,7 @@ dependencies = [
 
 [[package]]
 name = "reman-pm-npm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "reman-core",
@@ -2742,7 +2743,7 @@ dependencies = [
 
 [[package]]
 name = "reman-pm-pnpm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "reman-core",
@@ -2756,7 +2757,7 @@ dependencies = [
 
 [[package]]
 name = "reman-test-support"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "indexmap",
@@ -2777,14 +2778,14 @@ dependencies = [
 
 [[package]]
 name = "reman-vcs-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
 ]
 
 [[package]]
 name = "reman-vcs-git"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "gix",
@@ -2794,7 +2795,7 @@ dependencies = [
 
 [[package]]
 name = "reman-worker"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "duplex-core",
@@ -2808,7 +2809,7 @@ dependencies = [
 
 [[package]]
 name = "reman-worker-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "duplex-core",
@@ -2829,7 +2830,7 @@ dependencies = [
 
 [[package]]
 name = "reman-worker-protocol"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "duplex-core",
  "reman-es-core",
@@ -2842,7 +2843,7 @@ dependencies = [
 
 [[package]]
 name = "reman-worker-test"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "duplex-core",

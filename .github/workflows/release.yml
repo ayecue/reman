@@ -1,6 +1,9 @@
 name: Release
 
 on:
+  push:
+    branches: [main]
+    paths: [.changes/release.toml]
   workflow_dispatch:
     inputs:
       dry-run:
@@ -42,13 +45,15 @@ jobs:
       # Built before the token exchange: the crates.io token expires 30 minutes after it.
       - name: Build reman
         run: cargo build --locked -p reman-cli
+      - name: Release check
+        run: cargo reman check
       - uses: rust-lang/crates-io-auth-action@v1
         id: auth
       - name: Publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DRY_RUN: ${{ inputs.dry-run }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
         run: |
           if [ "$DRY_RUN" = false ]; then
             cargo reman release publish
