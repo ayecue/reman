@@ -1,7 +1,9 @@
 use std::path::Path;
 
 use reman_http::HttpClient;
-use reman_pm_core::{PublishPackage, PublishRequest, Registry, UploadFailure};
+use reman_pm_core::{
+    PublishAuthentication, PublishPackage, PublishRequest, Registry, UploadFailure,
+};
 use reman_pm_dotnet::{DotnetPublication, NuGetRegistry};
 use reman_test_support::{AnonymousClient, FileServer, RepositoryFixture};
 
@@ -71,9 +73,12 @@ fn should_pack_the_packable_project_and_push_it_with_the_key_by_name() {
             },
         ],
         output: Path::new("/tmp/out"),
+        authentication: Some(PublishAuthentication {
+            uses_token: true,
+            uses_identity: false,
+        }),
     };
     let plan = DotnetPublication::create_plan(&request, &[]).unwrap();
-    // The package file is an absolute path, joined with the system's separator.
     let nupkg = request.output.join("Typeport.Core.1.0.0.nupkg");
 
     assert_eq!(
@@ -102,7 +107,7 @@ fn should_refuse_a_package_whose_project_packs_another_id_or_several_projects() 
         )
         .write_project("dotnet/pair/a/Typeport.A.csproj", "")
         .write_project("dotnet/pair/b/Typeport.B.csproj", "");
-    let plan = |name: &str, path: &str| {
+    let publish_error = |name: &str, path: &str| {
         let package = RepositoryFixture::create_package(name, path);
         let request = PublishRequest {
             root: folder.root(),
@@ -113,6 +118,10 @@ fn should_refuse_a_package_whose_project_packs_another_id_or_several_projects() 
                 file: None,
             }],
             output: Path::new("/tmp/out"),
+            authentication: Some(PublishAuthentication {
+                uses_token: true,
+                uses_identity: false,
+            }),
         };
 
         DotnetPublication::create_plan(&request, &[])
@@ -121,11 +130,11 @@ fn should_refuse_a_package_whose_project_packs_another_id_or_several_projects() 
     };
 
     assert_eq!(
-        plan("Typeport.Renamed", "dotnet/renamed"),
+        publish_error("Typeport.Renamed", "dotnet/renamed"),
         "Typeport.Renamed: dotnet/renamed/src/Typeport.Renamed.csproj packs the NuGet package Typeport.Other, but the package is named Typeport.Renamed"
     );
     assert_eq!(
-        plan("pair", "dotnet/pair"),
+        publish_error("pair", "dotnet/pair"),
         "pair has 2 packable projects (dotnet/pair/a/Typeport.A.csproj, dotnet/pair/b/Typeport.B.csproj); reman publishes one NuGet package per package"
     );
 }

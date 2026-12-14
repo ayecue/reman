@@ -68,9 +68,6 @@ impl Command {
     }
 
     pub fn describe_folder(&self) -> String {
-        match self.folder.to_slash() {
-            folder if folder.is_empty() => ".".to_owned(),
-            folder => folder,
-        }
+        self.folder.describe_folder()
     }
 }

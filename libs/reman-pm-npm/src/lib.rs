@@ -50,7 +50,6 @@ impl PackageManager for Npm {
     fn publish_plan(&self, request: &PublishRequest<'_>) -> Result<PublishPlan> {
         NpmPublication {
             pack_program: "npm",
-            has_identity: std::env::var_os(NpmRegistry::IDENTITY_VARIABLE).is_some(),
         }
         .create_plan(request)
     }
@@ -65,24 +64,21 @@ impl PackageManager for Npm {
 }
 
 impl PackageDiscovery for Npm {
-    fn find_workspaces(&self, tree: &FileTree<'_>, files: &[PathBuf]) -> Result<Vec<PathBuf>> {
-        let mut workspaces = Vec::new();
+    fn find_workspaces(
+        &self,
+        tree: &FileTree<'_>,
+        repository_files: &[PathBuf],
+    ) -> Result<Vec<PathBuf>> {
+        let manifests = repository_files
+            .iter()
+            .filter(|file| {
+                file.file_name()
+                    .is_some_and(|name| name == PackageJson::FILE_NAME)
+            })
+            .cloned()
+            .collect::<Vec<_>>();
 
-        for file in files.iter().filter(|file| {
-            file.file_name()
-                .is_some_and(|name| name == PackageJson::FILE_NAME)
-        }) {
-            let folder = file.parent().unwrap_or(Path::new("")).to_path_buf();
-
-            if PackageJson::read(tree.root(), &folder)?
-                .field("workspaces")
-                .is_some()
-            {
-                workspaces.push(folder);
-            }
-        }
-
-        Ok(workspaces)
+        NpmWorkspace::find_folders(tree.root(), &manifests)
     }
 
     fn packages(&self, tree: &FileTree<'_>, workspace: &Path) -> Result<Vec<Package>> {

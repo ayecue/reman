@@ -21,3 +21,40 @@ fn should_link_a_pnpm_link_override_across_workspaces() {
         ["ts/site -> ts/emitter"]
     );
 }
+
+#[test]
+fn should_read_a_package_without_a_workspace_file_as_its_own_workspace() {
+    let fixture = RepositoryFixture::new();
+
+    fixture
+        .write_file(
+            "reman.toml",
+            &format!(
+                "{}\n[workspace]\nlanguage = \"typescript\"\n\n[project]\nkind = \"library\"\n",
+                RepositoryFixture::ROOT_FILE
+            ),
+        )
+        .write_file("pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+        .write_file(
+            "package.json",
+            "{ \"name\": \"pad\", \"version\": \"1.2.0\" }\n",
+        );
+
+    let repository = fixture.repository();
+
+    assert_eq!(
+        repository
+            .projects()
+            .map(|(_, node)| node.id.as_str())
+            .collect::<Vec<_>>(),
+        ["ts/pad"]
+    );
+    assert_eq!(
+        repository.workspaces[0]
+            .package_manager
+            .as_ref()
+            .unwrap()
+            .name(),
+        "pnpm"
+    );
+}

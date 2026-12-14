@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
-use reman_core::release::{PublishOptions, Publisher, VariableSet};
-use reman_host_core::MemoryHost;
+use reman_core::release::{PublishOptions, PublishSelection, Publisher, VariableSet};
 use reman_test_support::UploadScript;
 
 use crate::support::RepositoryFixture;
@@ -305,24 +304,12 @@ fn should_stop_at_a_failed_upload_and_upload_only_the_absent_packages_again() {
 #[test]
 fn should_upload_through_the_ci_identity_without_a_token() {
     let repository = ScriptRepository::new();
-    let options = PublishOptions {
-        variables: VariableSet::new(BTreeMap::from([
-            (
-                UploadScript::IDENTITY_VARIABLE.to_owned(),
-                "https://ci".to_owned(),
-            ),
-            (MemoryHost::TOKEN_VARIABLE.to_owned(), "token".to_owned()),
-        ])),
-        ..PublishOptions::default()
-    };
-    let mut log = Vec::new();
-
-    Publisher::new(&repository.fixture.repository(), &options)
-        .unwrap()
-        .publish(&mut log)
+    let log = repository
+        .publish_with(&[
+            (UploadScript::IDENTITY_VARIABLE, "https://ci"),
+            (UploadScript::TOKEN_VARIABLE, ""),
+        ])
         .unwrap();
-
-    let log = String::from_utf8(log).unwrap();
 
     assert!(
         log.contains("script uploads through the CI's identity (REMAN_SCRIPT_IDENTITY is set), without a token\n"),
@@ -330,7 +317,62 @@ fn should_upload_through_the_ci_identity_without_a_token() {
     );
     assert_eq!(
         repository.script.read_environment("core-0.1.0").unwrap(),
-        "token=\nconfiguration=token from $REMAN_SCRIPT_TOKEN"
+        "token=\nconfiguration=the identity"
+    );
+}
+
+#[test]
+fn should_upload_with_the_token_and_attest_through_the_ci_identity() {
+    let repository = ScriptRepository::new();
+    let log = repository
+        .publish_with(&[
+            (UploadScript::IDENTITY_VARIABLE, "https://ci"),
+            (UploadScript::TOKEN_VARIABLE, "secret"),
+        ])
+        .unwrap();
+
+    assert!(
+        log.contains("script uploads with its token and attests through the CI's identity (REMAN_SCRIPT_IDENTITY is set)\n"),
+        "{log}"
+    );
+    assert_eq!(
+        repository.script.read_environment("core-0.1.0").unwrap(),
+        "token=secret\nconfiguration=token from $REMAN_SCRIPT_TOKEN, provenance from the identity"
+    );
+}
+
+#[test]
+fn should_count_an_empty_identity_variable_as_unset() {
+    let repository = ScriptRepository::new();
+    let log = repository
+        .publish_with(&[
+            (UploadScript::IDENTITY_VARIABLE, ""),
+            (UploadScript::TOKEN_VARIABLE, "secret"),
+        ])
+        .unwrap();
+
+    assert!(!log.contains("identity"), "{log}");
+    assert_eq!(
+        repository.script.read_environment("core-0.1.0").unwrap(),
+        "token=secret\nconfiguration=token from $REMAN_SCRIPT_TOKEN"
+    );
+}
+
+#[test]
+fn should_require_a_token_when_the_token_and_identity_variables_are_empty() {
+    let repository = ScriptRepository::new();
+    let error = repository
+        .publish_with(&[
+            (UploadScript::IDENTITY_VARIABLE, ""),
+            (UploadScript::TOKEN_VARIABLE, ""),
+        ])
+        .unwrap_err();
+
+    assert!(
+        error
+            .to_string()
+            .starts_with("publishing needs REMAN_SCRIPT_TOKEN (script)"),
+        "{error:#}"
     );
 }
 
@@ -456,5 +498,124 @@ fn should_refuse_an_asset_pattern_that_matches_no_file() {
     assert_eq!(
         format!("{error:#}"),
         "the assets of rs/app: the asset pattern `dist/*.zip` matches no file"
+    );
+}
+
+#[test]
+fn should_upload_a_prebuilt_package_only_from_its_file() {
+    let repository = ScriptRepository::new();
+    let packages = tempfile::tempdir().unwrap();
+
+    repository
+        .fixture
+        .write_file(
+            "rs/core/reman.toml",
+            "[project]\nkind = \"library\"\nprebuilt = true\n",
+        )
+        .commit();
+
+    let without_folder = repository
+        .publish(PublishOptions::default())
+        .unwrap_err()
+        .to_string();
+    let with_folder = || PublishOptions {
+        packages: Some(packages.path().to_owned()),
+        ..PublishOptions::default()
+    };
+    let lacking_file = repository.publish(with_folder()).unwrap_err().to_string();
+
+    assert_eq!(
+        without_folder,
+        "prebuilt packages upload only from their files: pass `--packages <folder>` with rs/core (core-0.1.0.script)"
+    );
+    assert_eq!(
+        lacking_file,
+        format!(
+            "{} lacks the files of prebuilt packages, which never upload from their sources: rs/core (core-0.1.0.script)",
+            packages.path().display()
+        )
+    );
+    assert_eq!(repository.script.read_upload("core-0.1.0"), None);
+
+    std::fs::write(packages.path().join("core-0.1.0.script"), "prebuilt").unwrap();
+    repository.publish(with_folder()).unwrap();
+
+    assert_eq!(
+        repository.script.read_upload("core-0.1.0"),
+        Some("prebuilt".to_owned())
+    );
+}
+
+#[test]
+fn should_upload_only_to_the_selected_registry_and_leave_the_host_for_a_run_with_host() {
+    let repository = ScriptRepository::new();
+    let mut log = Vec::new();
+    let options = PublishOptions {
+        variables: VariableSet::new(BTreeMap::from([(
+            UploadScript::TOKEN_VARIABLE.to_owned(),
+            "secret".to_owned(),
+        )])),
+        selection: Some(PublishSelection {
+            registries: vec!["script".to_owned()],
+            host: false,
+        }),
+        ..PublishOptions::default()
+    };
+
+    Publisher::new(&repository.fixture.repository(), &options)
+        .unwrap()
+        .publish(&mut log)
+        .unwrap();
+
+    let log = String::from_utf8(log).unwrap();
+
+    assert!(repository.script.read_upload("core-0.1.0").is_some());
+    assert!(
+        log.ends_with("the tags, releases and assets on the host wait for a run with --host\n"),
+        "{log}"
+    );
+    assert!(repository.fixture.host.releases().is_empty());
+
+    let log = repository
+        .publish(PublishOptions {
+            selection: Some(PublishSelection {
+                registries: Vec::new(),
+                host: true,
+            }),
+            ..PublishOptions::default()
+        })
+        .unwrap();
+
+    assert!(!log.contains("upload to script"), "{log}");
+    assert_eq!(
+        repository
+            .fixture
+            .host
+            .releases()
+            .iter()
+            .map(|release| release.tag.as_str())
+            .collect::<Vec<_>>(),
+        ["app/v0.1.0"]
+    );
+}
+
+#[test]
+fn should_refuse_a_selected_registry_no_released_package_publishes_to() {
+    let repository = ScriptRepository::new();
+
+    let error = repository
+        .publish(PublishOptions {
+            selection: Some(PublishSelection {
+                registries: vec!["npm".to_owned()],
+                host: false,
+            }),
+            ..PublishOptions::default()
+        })
+        .unwrap_err()
+        .to_string();
+
+    assert_eq!(
+        error,
+        "no released package publishes to npm; they publish to script"
     );
 }

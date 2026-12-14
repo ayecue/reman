@@ -8,9 +8,14 @@ use serde::Deserialize;
 
 pub struct PnpmWorkspace {
     folder: PathBuf,
+    /// The patterns of `pnpm-workspace.yaml`; a package without the file is a workspace of its own.
+    members: Option<PnpmMemberFilter>,
+    overrides: BTreeMap<String, String>,
+}
+
+struct PnpmMemberFilter {
     inclusions: GlobMatcher,
     exclusions: GlobMatcher,
-    overrides: BTreeMap<String, String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -26,6 +31,15 @@ impl PnpmWorkspace {
 
     pub fn read(root: &Path, folder: &Path) -> Result<Self> {
         let path = root.join(folder).join(Self::FILE_NAME);
+
+        if !path.exists() && root.join(folder).join(PackageJson::FILE_NAME).is_file() {
+            return Ok(PnpmWorkspace {
+                folder: folder.to_owned(),
+                members: None,
+                overrides: BTreeMap::new(),
+            });
+        }
+
         let text = std::fs::read_to_string(&path)
             .with_context(|| format!("reading {}", path.display()))?;
         let file: WorkspaceFile = serde_yaml_ng::from_str(&text)
@@ -37,13 +51,22 @@ impl PnpmWorkspace {
 
         Ok(PnpmWorkspace {
             folder: folder.to_owned(),
-            inclusions: GlobMatcher::new(inclusions)?,
-            exclusions: GlobMatcher::new(exclusions.iter().map(|pattern| &pattern[1..]))?,
+            members: Some(PnpmMemberFilter {
+                inclusions: GlobMatcher::new(inclusions)?,
+                exclusions: GlobMatcher::new(exclusions.iter().map(|pattern| &pattern[1..]))?,
+            }),
             overrides: file.overrides,
         })
     }
 
     pub fn find_packages(&self, tree: &FileTree<'_>) -> Result<Vec<Package>> {
+        let Some(members) = &self.members else {
+            return Ok(PackageJson::read(tree.root(), &self.folder)?
+                .into_package(|name, specifier| self.resolve_target(name, specifier))
+                .into_iter()
+                .collect());
+        };
+
         let manifests = tree.files(&self.folder, |path| {
             path.file_name()
                 .is_some_and(|name| name == PackageJson::FILE_NAME)
@@ -53,7 +76,7 @@ impl PnpmWorkspace {
         for manifest in manifests {
             let folder = manifest.parent().unwrap_or(Path::new("")).to_path_buf();
 
-            if self.contains(&folder)
+            if members.contains(&self.folder, &folder)
                 && let Some(package) = PackageJson::read(tree.root(), &folder)?
                     .into_package(|name, specifier| self.resolve_target(name, specifier))
             {
@@ -77,12 +100,11 @@ impl PnpmWorkspace {
             None
         }
     }
+}
 
-    fn contains(&self, folder: &Path) -> bool {
-        let inside = folder
-            .strip_prefix(&self.folder)
-            .unwrap_or(folder)
-            .to_slash();
+impl PnpmMemberFilter {
+    fn contains(&self, workspace: &Path, folder: &Path) -> bool {
+        let inside = folder.strip_prefix(workspace).unwrap_or(folder).to_slash();
 
         !inside.is_empty() && self.inclusions.matches(&inside) && !self.exclusions.matches(&inside)
     }

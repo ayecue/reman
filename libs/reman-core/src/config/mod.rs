@@ -4,7 +4,7 @@ mod workspaces;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use indexmap::IndexMap;
 use reman_es_core::{FileTree, PathExt};
 pub use reman_es_core::{PackageFilter, Select, TaskTable};
@@ -28,7 +28,6 @@ pub struct File {
     pub languages: IndexMap<String, LanguageTable>,
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub tasks: IndexMap<String, TaskTable>,
-    /// Catalog names and URLs; `reman workers update` locks their workers.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub catalogs: BTreeMap<String, String>,
     /// Projects of any language that release at one version.
@@ -159,6 +158,9 @@ pub struct ProjectTable {
     /// Globs relative to the repository root: files `release publish` uploads to the app's release.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assets: Vec<String>,
+    /// `release publish` uploads the package only from its file in `--packages`, never packing it from its sources.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prebuilt: bool,
 }
 
 impl ProjectTable {
@@ -172,6 +174,7 @@ impl ProjectTable {
             changelog: None,
             skip: None,
             assets: Vec::new(),
+            prebuilt: false,
         }
     }
 }
@@ -234,5 +237,60 @@ impl File {
 
     pub fn render(&self) -> Result<String> {
         Ok(toml::to_string(self)?)
+    }
+
+    /// The file's text with the repository and project of `addition`, and its workspaces after the file's own; the
+    /// other text stays unchanged. A file with one workspace then declares them all as `[[workspace]]`.
+    pub fn add_tables(text: &str, origin: &str, addition: &File) -> Result<String> {
+        let mut document = text
+            .parse::<toml_edit::DocumentMut>()
+            .with_context(|| format!("{origin} is not a valid reman.toml"))?;
+
+        if let Some(repository) = &addition.repository {
+            if document.contains_key("repository") {
+                bail!("{origin} declares a [repository] already");
+            }
+
+            document["repository"] = toml_edit::Item::Table(Self::create_table(repository)?);
+        }
+
+        let mut tables = toml_edit::ArrayOfTables::new();
+
+        match document.remove("workspace") {
+            None => {}
+            Some(toml_edit::Item::Table(table)) => tables.push(table),
+            Some(toml_edit::Item::ArrayOfTables(file_tables)) => tables = file_tables,
+            Some(_) => bail!("{origin}: `workspace` must be a table"),
+        }
+
+        for workspace in &addition.workspace.0 {
+            tables.push(Self::create_table(workspace)?);
+        }
+
+        match tables.len() {
+            0 => {}
+            1 => {
+                document["workspace"] =
+                    toml_edit::Item::Table(tables.get(0).expect("one table").clone());
+            }
+            _ => document["workspace"] = toml_edit::Item::ArrayOfTables(tables),
+        }
+
+        if let Some(project) = &addition.project {
+            if document.contains_key("project") {
+                bail!("{origin} declares a [project] already");
+            }
+
+            document["project"] = toml_edit::Item::Table(Self::create_table(project)?);
+        }
+
+        Ok(document.to_string())
+    }
+
+    fn create_table(value: &impl Serialize) -> Result<toml_edit::Table> {
+        Ok(toml::to_string(value)?
+            .parse::<toml_edit::DocumentMut>()?
+            .as_table()
+            .clone())
     }
 }

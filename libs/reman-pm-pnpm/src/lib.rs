@@ -49,7 +49,6 @@ impl PackageManager for Pnpm {
     fn publish_plan(&self, request: &PublishRequest<'_>) -> Result<PublishPlan> {
         NpmPublication {
             pack_program: "pnpm",
-            has_identity: std::env::var_os(NpmRegistry::IDENTITY_VARIABLE).is_some(),
         }
         .create_plan(request)
     }
@@ -64,8 +63,12 @@ impl PackageManager for Pnpm {
 }
 
 impl PackageDiscovery for Pnpm {
-    fn find_workspaces(&self, _tree: &FileTree<'_>, files: &[PathBuf]) -> Result<Vec<PathBuf>> {
-        Ok(files
+    fn find_workspaces(
+        &self,
+        _tree: &FileTree<'_>,
+        repository_files: &[PathBuf],
+    ) -> Result<Vec<PathBuf>> {
+        Ok(repository_files
             .iter()
             .filter(|file| {
                 file.file_name()

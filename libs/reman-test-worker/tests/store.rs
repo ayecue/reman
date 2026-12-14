@@ -137,3 +137,50 @@ fn should_install_from_a_catalog_on_this_machine() {
         )]
     );
 }
+
+#[test]
+fn should_replace_an_installed_binary_that_differs_from_the_lock() {
+    let fixture = WorkerFixture::new();
+    let lock = fixture.update();
+
+    fixture.install(&lock);
+    std::fs::write(fixture.binary_path(&lock), b"another build").unwrap();
+
+    let report = fixture.install(&lock);
+
+    assert_eq!(
+        report,
+        [format!(
+            "reman-test-worker 1.0.0: installed {}, replacing a binary that didn't match reman.lock",
+            fixture.binary_path(&lock).display()
+        )]
+    );
+    assert!(
+        fixture
+            .store()
+            .verify("reman-test-worker", &lock.workers["reman-test-worker"])
+            .is_ok()
+    );
+}
+
+#[test]
+fn should_remove_the_other_development_builds_when_installing_one() {
+    let fixture = WorkerFixture::new();
+    let mut lock = fixture.update();
+
+    fixture.install(&lock);
+
+    for version in ["1.0.0+dev.aaaaaaa", "1.0.0+dev.bbbbbbb"] {
+        lock.workers.values_mut().next().unwrap().version = version.to_owned();
+        fixture.install(&lock);
+    }
+
+    let mut versions = std::fs::read_dir(fixture.store().root().join("reman-test-worker"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+
+    versions.sort();
+
+    assert_eq!(versions, ["1.0.0", "1.0.0+dev.bbbbbbb"]);
+}

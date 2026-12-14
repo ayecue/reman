@@ -72,6 +72,11 @@ protocol RemanPackageManager = "reman-package-manager" {
             packages: list<PublishPackage>,
             /// An absolute folder for package files that the commands pack.
             output: string,
+            /// Whether reman has a token of the registry for the upload commands.
+            uses_token: bool = true,
+            /// Whether the upload commands may authenticate through the CI's identity, or attest with it alongside a
+            /// token.
+            uses_identity: bool = false,
         } -> Result<CreatePublishPlanResponse, Failure> timeout 120s
     }
 

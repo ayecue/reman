@@ -180,7 +180,7 @@ impl<'a> Check<'a> {
                 self.report.errors.push(format!(
                     "{} is a [project] in {}, a workspace for development only",
                     node.id,
-                    workspace.path.to_slash()
+                    workspace.path.describe_folder()
                 ));
             }
         }

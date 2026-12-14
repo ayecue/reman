@@ -213,3 +213,115 @@ fn should_leave_an_existing_changelog_as_it_is() {
             .any(|path| path == Path::new("rs/core/CHANGELOG.md"))
     );
 }
+
+#[test]
+fn should_find_a_single_crate_at_the_root_and_leave_out_the_crates_below_it() {
+    let fixture = RepositoryFixture::new();
+
+    std::fs::remove_file(fixture.root().join("reman.toml")).unwrap();
+    fixture
+        .write_file(
+            "Cargo.toml",
+            "[package]\nname = \"tool\"\nversion = \"0.3.0\"\nedition = \"2024\"\n",
+        )
+        .write_file("src/main.rs", "fn main() {}\n")
+        .write_file(
+            "tests/fixtures/sample/Cargo.toml",
+            "[package]\nname = \"sample\"\nversion = \"0.1.0\"\n",
+        );
+
+    let outcome = Initializer::run(&fixture.reman(), &create_options(&[], &[])).unwrap();
+    let root_file = outcome
+        .edits
+        .read(Path::new("reman.toml"))
+        .unwrap()
+        .unwrap();
+
+    assert!(
+        root_file.contains("\n[project]\nkind = \"app\"\n")
+            && root_file.contains("\n[workspace]\nlanguage = \"rust\"\n"),
+        "{root_file}"
+    );
+    assert_eq!(
+        outcome
+            .edits
+            .read(Path::new("tests/fixtures/sample/reman.toml"))
+            .unwrap(),
+        None
+    );
+    assert!(
+        outcome
+            .edits
+            .read(Path::new(".changes/release.toml"))
+            .unwrap()
+            .unwrap()
+            .contains("\"rs/tool\" = \"0.3.0\"")
+    );
+}
+
+#[test]
+fn should_add_the_workspace_and_project_an_existing_root_file_lacks_and_keep_its_text() {
+    let fixture = RepositoryFixture::new();
+    let root_file = format!(
+        "# Release settings.\n{}\n[tasks.audit]\nrun = \"cargo audit\"\n",
+        RepositoryFixture::ROOT_FILE
+    );
+
+    fixture
+        .write_file("reman.toml", &root_file)
+        .write_file(
+            "Cargo.toml",
+            "[package]\nname = \"tool\"\nversion = \"0.3.0\"\nedition = \"2024\"\n",
+        )
+        .write_file("src/main.rs", "fn main() {}\n");
+
+    let outcome = Initializer::run(&fixture.reman(), &create_options(&[], &[])).unwrap();
+
+    assert_eq!(
+        outcome
+            .edits
+            .read(Path::new("reman.toml"))
+            .unwrap()
+            .unwrap(),
+        format!("{root_file}\n[workspace]\nlanguage = \"rust\"\n\n[project]\nkind = \"app\"\n")
+    );
+}
+
+#[test]
+fn should_declare_every_workspace_of_a_root_file_with_one_as_workspace_list() {
+    let fixture = RepositoryFixture::new();
+
+    fixture
+        .write_file(
+            "reman.toml",
+            &format!(
+                "{}\n[workspace]\nlanguage = \"rust\"\n",
+                RepositoryFixture::ROOT_FILE
+            ),
+        )
+        .write_file("Cargo.toml", "[workspace]\nmembers = [\"rs/*\"]\n")
+        .write_crate("rs", "core", &[], None)
+        .write_file("pnpm-workspace.yaml", "packages:\n  - \"ts/*\"\n")
+        .write_file(
+            "package.json",
+            "{ \"name\": \"root\", \"private\": true }\n",
+        )
+        .write_file(
+            "ts/site/package.json",
+            "{ \"name\": \"site\", \"version\": \"0.1.0\" }\n",
+        );
+
+    let outcome = Initializer::run(&fixture.reman(), &create_options(&[], &[])).unwrap();
+
+    assert_eq!(
+        outcome
+            .edits
+            .read(Path::new("reman.toml"))
+            .unwrap()
+            .unwrap(),
+        format!(
+            "{}\n[[workspace]]\nlanguage = \"rust\"\n\n[[workspace]]\nlanguage = \"typescript\"\n",
+            RepositoryFixture::ROOT_FILE.trim_start()
+        )
+    );
+}

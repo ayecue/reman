@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
@@ -41,6 +41,23 @@ pub struct PublishOptions {
     pub variables: VariableSet,
     /// A folder of package files to upload instead of packing the packages from their sources.
     pub packages: Option<PathBuf>,
+    /// Publication targets; `None` selects all registries and the host.
+    pub selection: Option<PublishSelection>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PublishSelection {
+    pub registries: Vec<String>,
+    /// Whether to create the host's tags, releases and assets.
+    pub host: bool,
+}
+
+impl PublishOptions {
+    fn includes_host(&self) -> bool {
+        self.selection
+            .as_ref()
+            .is_none_or(|selection| selection.host)
+    }
 }
 
 struct Upload<'a> {
@@ -48,8 +65,14 @@ struct Upload<'a> {
     manager: &'a PackageManager,
     registry: &'a Registry,
     nodes: Vec<usize>,
-    /// The package files of `--packages`, by node.
-    files: BTreeMap<usize, PathBuf>,
+    package_files: BTreeMap<usize, PathBuf>,
+}
+
+/// How an upload's commands authenticate: a token wins, and the CI's identity attests the packages alongside it, or
+/// authenticates alone.
+struct UploadAuthentication {
+    token: Option<String>,
+    identity_variable: Option<String>,
 }
 
 enum StepOutcome {
@@ -86,10 +109,10 @@ impl<'a> Publisher<'a> {
             );
         };
         // A dry run offline creates nothing on the host, so it needs no hosted repository.
-        let host = match (options.dry_run, options.offline) {
-            (true, true) => None,
-            (true, false) => repository.host()?,
-            (false, _) => Some(repository.require_host()?),
+        let host = match (options.includes_host(), options.dry_run, options.offline) {
+            (false, _, _) | (true, true, true) => None,
+            (true, true, false) => repository.host()?,
+            (true, false, _) => Some(repository.require_host()?),
         };
         let host_repository = match &host {
             Some((host, name)) if !options.offline => {
@@ -155,10 +178,24 @@ impl<'a> Publisher<'a> {
             self.assign_package_files(&mut uploads, &PackageFileFolder::read(folder)?)?;
         }
 
+        if let Some(selection) = &self.options.selection {
+            uploads = Self::select_uploads(uploads, selection)?;
+        }
+
+        self.check_prebuilt_files(&uploads)?;
         self.check_tokens(&uploads, log)?;
 
         for upload in &uploads {
-            self.upload(upload, log)?;
+            self.upload(upload, &self.find_authentication(upload.registry), log)?;
+        }
+
+        if !self.options.includes_host() {
+            writeln!(
+                log,
+                "the tags, releases and assets on the host wait for a run with --host"
+            )?;
+
+            return Ok(Vec::new());
         }
 
         let commit = self.git.head()?;
@@ -196,12 +233,100 @@ impl<'a> Publisher<'a> {
         for upload in uploads {
             for node in &upload.nodes {
                 if let Some(file) = files.next().flatten() {
-                    upload.files.insert(*node, file);
+                    upload.package_files.insert(*node, file);
                 }
             }
         }
 
         Ok(())
+    }
+
+    /// A selected registry that no upload goes to is an error, since it is likely a mistyped name.
+    fn select_uploads<'u>(
+        uploads: Vec<Upload<'u>>,
+        selection: &PublishSelection,
+    ) -> Result<Vec<Upload<'u>>> {
+        for registry in &selection.registries {
+            if !uploads
+                .iter()
+                .any(|upload| upload.registry.name() == registry)
+            {
+                let registries = uploads
+                    .iter()
+                    .map(|upload| upload.registry.name())
+                    .collect::<BTreeSet<_>>();
+
+                if registries.is_empty() {
+                    bail!("no released package publishes to {registry}, or to any registry");
+                }
+
+                bail!(
+                    "no released package publishes to {registry}; they publish to {}",
+                    registries.into_iter().collect::<Vec<_>>().join(", ")
+                );
+            }
+        }
+
+        Ok(uploads
+            .into_iter()
+            .filter(|upload| {
+                selection
+                    .registries
+                    .iter()
+                    .any(|registry| registry == upload.registry.name())
+            })
+            .collect())
+    }
+
+    fn check_prebuilt_files(&self, uploads: &[Upload<'_>]) -> Result<()> {
+        let mut absent_files = Vec::new();
+
+        for upload in uploads {
+            for node_index in &upload.nodes {
+                let node = &self.repository.nodes[*node_index];
+
+                if !node
+                    .project
+                    .as_ref()
+                    .is_some_and(|project| project.prebuilt)
+                    || upload.package_files.contains_key(node_index)
+                {
+                    continue;
+                }
+
+                let Some(file_name) = upload
+                    .manager
+                    .name_package_files(&[&node.package])?
+                    .into_iter()
+                    .flatten()
+                    .next()
+                else {
+                    bail!(
+                        "{} is prebuilt, but {} names no package file for it",
+                        node.id,
+                        upload.manager.name()
+                    );
+                };
+
+                absent_files.push(format!("{} ({file_name})", node.id));
+            }
+        }
+
+        if absent_files.is_empty() {
+            return Ok(());
+        }
+
+        match &self.options.packages {
+            Some(folder) => bail!(
+                "{} lacks the files of prebuilt packages, which never upload from their sources: {}",
+                folder.display(),
+                absent_files.join(", ")
+            ),
+            None => bail!(
+                "prebuilt packages upload only from their files: pass `--packages <folder>` with {}",
+                absent_files.join(", ")
+            ),
+        }
     }
 
     fn find_uploads(&self) -> Result<Vec<Upload<'a>>> {
@@ -249,7 +374,7 @@ impl<'a> Publisher<'a> {
                     manager,
                     registry,
                     nodes: vec![node_index],
-                    files: BTreeMap::new(),
+                    package_files: BTreeMap::new(),
                 }),
             }
         }
@@ -261,19 +386,29 @@ impl<'a> Publisher<'a> {
         let mut token_requirements = Vec::<(String, &[String])>::new();
 
         for upload in uploads {
-            if let Some(variable) = upload
-                .registry
-                .identity_variables()
-                .iter()
-                .find(|variable| self.options.variables.resolve(variable).is_some())
-            {
-                writeln!(
-                    log,
-                    "{} uploads through the CI's identity ({variable} is set), without a token",
-                    upload.registry.name()
-                )?;
+            let authentication = self.find_authentication(upload.registry);
 
-                continue;
+            match (&authentication.token, &authentication.identity_variable) {
+                (Some(_), Some(variable)) => {
+                    writeln!(
+                        log,
+                        "{} uploads with its token and attests through the CI's identity ({variable} is set)",
+                        upload.registry.name()
+                    )?;
+
+                    continue;
+                }
+                (None, Some(variable)) => {
+                    writeln!(
+                        log,
+                        "{} uploads through the CI's identity ({variable} is set), without a token",
+                        upload.registry.name()
+                    )?;
+
+                    continue;
+                }
+                (Some(_), None) => continue,
+                (None, None) => {}
             }
 
             if !token_requirements
@@ -287,7 +422,10 @@ impl<'a> Publisher<'a> {
             }
         }
 
-        if let Some(host) = self.find_token_host() {
+        if let Some(host) = self
+            .find_token_host()
+            .filter(|_| self.options.includes_host())
+        {
             token_requirements.push((host.name().to_owned(), host.token_variables()));
         }
 
@@ -327,10 +465,15 @@ impl<'a> Publisher<'a> {
     /// After a failed step reman looks the packages up again: a rate limit waits and uploads what the registry
     /// lacks, a version the registry has counts as published, and any other failure stops unless the registry has
     /// the step's packages after all.
-    fn upload(&self, upload: &Upload<'_>, log: &mut dyn std::io::Write) -> Result<()> {
+    fn upload(
+        &self,
+        upload: &Upload<'_>,
+        authentication: &UploadAuthentication,
+        log: &mut dyn std::io::Write,
+    ) -> Result<()> {
         let workspace = &self.repository.workspaces[upload.workspace];
         let registry = upload.registry.name();
-        let token = Self::find_variable(self.options, upload.registry.token_variables());
+        let token = authentication.token.as_deref();
         let output = Self::create_output_path();
         let mut absent = self.find_absent(upload, log)?;
         let mut is_output_ready = false;
@@ -341,13 +484,20 @@ impl<'a> Publisher<'a> {
                 .map(|node| {
                     (
                         &self.repository.nodes[*node].package,
-                        upload.files.get(node).cloned(),
+                        upload.package_files.get(node).cloned(),
                     )
                 })
                 .collect::<Vec<_>>();
             let plan = upload
                 .manager
-                .create_publish_plan(registry, &workspace.path, &packages, &output)
+                .create_publish_plan(
+                    registry,
+                    &workspace.path,
+                    &packages,
+                    &output,
+                    authentication.token.is_some(),
+                    authentication.identity_variable.is_some(),
+                )
                 .with_context(|| format!("planning the upload to {registry}"))?;
 
             writeln!(
@@ -387,7 +537,7 @@ impl<'a> Publisher<'a> {
             }
 
             for step in &plan.steps {
-                match self.run_step(step, upload, token.as_deref())? {
+                match self.run_step(step, upload, token)? {
                     StepOutcome::Complete => {}
                     StepOutcome::Duplicate => {
                         writeln!(log, "{registry} has {} already", step.packages.join(", "))?;
@@ -468,7 +618,7 @@ impl<'a> Publisher<'a> {
         Ok(StepOutcome::Complete)
     }
 
-    /// Unique temporary folder for one upload's package files.
+    /// Unique per upload.
     fn create_output_path() -> PathBuf {
         static UPLOAD_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -554,6 +704,17 @@ impl<'a> Publisher<'a> {
             })
             .collect::<Vec<_>>()
             .join(", ")
+    }
+
+    fn find_authentication(&self, registry: &Registry) -> UploadAuthentication {
+        UploadAuthentication {
+            token: Self::find_variable(self.options, registry.token_variables()),
+            identity_variable: registry
+                .identity_variables()
+                .iter()
+                .find(|variable| self.options.variables.resolve(variable).is_some())
+                .cloned(),
+        }
     }
 
     fn find_variable(options: &PublishOptions, variables: &[String]) -> Option<String> {

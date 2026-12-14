@@ -8,9 +8,8 @@ since a release and their dependents.
 
 ```sh
 cargo install reman-cli      # the `reman` command (or `cargo binstall reman-cli` for the release binary)
-reman workers update         # locks the workers of [catalogs] in reman.lock
-reman workers install        # downloads the locked workers for this platform
-reman init --dry-run         # proposes reman.toml files, changelogs and the first release record
+reman init                   # without reman.lock, first runs `reman workers update` and `reman workers install`;
+                             # then writes reman.toml files, changelogs and the first release record to review
 reman check                  # configuration, versions, change files, and changes without a change file
 reman change rs/core:minor -m "Parse comments."
 reman release prepare        # versions, changelogs and the release record of the pending changes
@@ -86,7 +85,8 @@ apps/reman-github ───── reman-worker + reman-host-github
 | `reman-es-core`, `reman-pm-core`, `reman-vcs-core`, `reman-host-core` | The traits a worker implements, and version control and a host in memory for tests. |
 | `reman-es-*`, `reman-pm-*`, `reman-vcs-git`, `reman-host-github` | The implementations the official workers compose; not published. |
 | `reman-rust`, `reman-typescript`, `reman-dotnet`, `reman-git`, `reman-github` | The official workers, released as binaries; not published. |
-| `reman-test-support`, `reman-test-worker`, `reman-worker-test-support`, `reman-cli-test` | Test repositories, workers, worker binaries started as reman starts them, and command-line tests; not published. |
+| `reman-worker-test-support` | Tests of a worker's program: `TestWorker` starts its binary as reman does. |
+| `reman-test-support`, `reman-test-worker`, `reman-cli-test` | Test repositories, workers, and command-line tests; not published. |
 
 ## Development
 

@@ -178,10 +178,10 @@ impl WorkerStore {
         let mut report = Vec::new();
 
         for (name, worker) in &lock.workers {
-            let is_installed =
+            let is_ready =
                 self.verify(name, worker).is_ok() && self.description_path(name, worker).exists();
 
-            if is_installed {
+            if is_ready {
                 report.push(format!("{name} {}: installed", worker.version));
 
                 continue;
@@ -189,6 +189,8 @@ impl WorkerStore {
 
             let binary = self.find_binary(name, worker)?;
             let path = self.binary_path(name, worker)?;
+            // Another build of the same version, such as a development build, is replaced.
+            let is_replacement = path.exists() && self.verify(name, worker).is_err();
 
             if self.verify(name, worker).is_err() {
                 let bytes = Self::download(&binary.url, Self::BINARY_LIMIT)?;
@@ -229,14 +231,54 @@ impl WorkerStore {
             }
 
             description.write(&self.description_path(name, worker))?;
-            report.push(format!(
-                "{name} {}: installed {}",
-                worker.version,
-                path.display()
-            ));
+            report.push(if is_replacement {
+                format!(
+                    "{name} {}: installed {}, replacing a binary that didn't match {}",
+                    worker.version,
+                    path.display(),
+                    WorkerLock::FILE_NAME
+                )
+            } else {
+                format!("{name} {}: installed {}", worker.version, path.display())
+            });
+
+            if Self::is_development_version(&worker.version) {
+                for version in self.remove_development_versions(name, &worker.version)? {
+                    report.push(format!("{name} {version}: removed, a development build"));
+                }
+            }
         }
 
         Ok(report)
+    }
+
+    /// A build of a commit, such as `1.1.0+dev.0e5721e`, which `scripts/install-workers.sh` lists.
+    fn is_development_version(version: &str) -> bool {
+        semver::Version::parse(version)
+            .is_ok_and(|version| version.build.as_str().split('.').next() == Some("dev"))
+    }
+
+    /// Removes the worker's development builds other than `current`; released versions stay.
+    fn remove_development_versions(&self, name: &str, current: &str) -> Result<Vec<String>> {
+        let folder = self.root.join(name);
+        let mut removals = Vec::new();
+
+        for entry in
+            std::fs::read_dir(&folder).with_context(|| format!("reading {}", folder.display()))?
+        {
+            let entry = entry.with_context(|| format!("reading {}", folder.display()))?;
+            let version = entry.file_name().to_string_lossy().into_owned();
+
+            if version != current && Self::is_development_version(&version) {
+                std::fs::remove_dir_all(entry.path())
+                    .with_context(|| format!("removing {}", entry.path().display()))?;
+                removals.push(version);
+            }
+        }
+
+        removals.sort();
+
+        Ok(removals)
     }
 
     pub fn list(&self, lock: &WorkerLock) -> Vec<WorkerStatus> {

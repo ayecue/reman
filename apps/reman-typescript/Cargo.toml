@@ -24,7 +24,16 @@ reman-pm-pnpm.workspace = true
 reman-worker = { workspace = true, features = ["ecosystem", "package-manager", "registry"] }
 
 [dev-dependencies]
+duplex-core.workspace = true
+duplex-driver-process = { workspace = true, features = ["host"] }
+reman-es-core.workspace = true
 reman-protocol-client.workspace = true
+reman-schema.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+typecast-binary.workspace = true
+typecast-core.workspace = true
+typedef-core.workspace = true
 reman-worker-test-support = { path = "../../libs/reman-worker-test-support" }
 reman-worker-manager.workspace = true
 

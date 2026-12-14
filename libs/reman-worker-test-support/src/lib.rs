@@ -1,39 +1,66 @@
 use std::path::Path;
 
-use duplex_core::{Message, OutboundMessage, StreamResponse};
+use anyhow::{Context, Result, anyhow};
+use duplex_core::{Message, OutboundMessage, StreamResponse, ValueResponse};
 use reman_worker_manager::{
-    CredentialSet, KindPeer, WorkerConnection, WorkerDescription, WorkerKind, WorkerStart,
+    CredentialSet, KindPeer, WorkerConnection, WorkerDescription, WorkerFailure, WorkerKind,
+    WorkerStart,
 };
 use tempfile::TempDir;
 use typecast_binary::Binary;
 
-/// Starts a worker binary in a temporary folder as reman does.
+/// A worker binary started as reman starts it, with this process's environment. Dropping it stops the worker.
 pub struct TestWorker {
-    pub dir: TempDir,
-    pub connection: WorkerConnection,
+    connection: WorkerConnection,
+    dir: TempDir,
 }
 
 impl TestWorker {
-    /// Uses this process's environment.
-    pub fn start(name: &str, binary: &str) -> Self {
-        let dir = tempfile::tempdir().unwrap();
-
-        Self::start_in(name, binary, dir)
+    pub fn start(name: &str, binary: impl AsRef<Path>) -> Result<Self> {
+        Self::start_in(
+            name,
+            binary,
+            tempfile::tempdir().context("creating a temporary folder")?,
+        )
     }
 
-    pub fn start_in(name: &str, binary: &str, dir: TempDir) -> Self {
+    /// The test prepares `dir` before the worker starts.
+    pub fn start_in(name: &str, binary: impl AsRef<Path>, dir: TempDir) -> Result<Self> {
         let start = WorkerStart::Program {
-            path: binary.into(),
+            path: binary.as_ref().to_owned(),
             environment: std::env::vars_os().collect(),
         };
         let connection =
-            WorkerConnection::start(name, &start, dir.path(), 0, &CredentialSet::default())
-                .unwrap();
+            WorkerConnection::start(name, &start, dir.path(), 0, &CredentialSet::default())?;
 
-        TestWorker { dir, connection }
+        Ok(TestWorker { connection, dir })
     }
 
-    pub fn collect<P, M, I>(&self, message: M) -> Vec<I>
+    pub fn root(&self) -> &Path {
+        self.dir.path()
+    }
+
+    pub fn connection(&self) -> &WorkerConnection {
+        &self.connection
+    }
+
+    /// Worker failures become `anyhow::Error`.
+    pub fn call<P, M, T>(&self, message: M) -> Result<T>
+    where
+        P: KindPeer,
+        M: OutboundMessage<Binary>
+            + Message<Sender = P, Exchange = ValueResponse<T, P::Failure>>
+            + Send
+            + 'static,
+        T: Send + 'static,
+    {
+        self.connection
+            .call::<P, M, T>(message)?
+            .map_err(Self::describe_failure)
+    }
+
+    /// Worker failures become `anyhow::Error`.
+    pub fn collect<P, M, I>(&self, message: M) -> Result<Vec<I>>
     where
         P: KindPeer,
         M: OutboundMessage<Binary>
@@ -45,23 +72,17 @@ impl TestWorker {
         let mut items = Vec::new();
 
         self.connection
-            .call_stream::<P, M, I>(message, &mut |item| items.push(item))
-            .unwrap()
-            .ok()
-            .unwrap();
+            .call_stream::<P, M, I>(message, &mut |item| items.push(item))?
+            .map_err(Self::describe_failure)?;
 
-        items
+        Ok(items)
     }
 
-    pub fn root(&self) -> &Path {
-        self.dir.path()
+    pub fn describe(&self) -> &WorkerDescription {
+        self.connection.description()
     }
 
-    pub fn describe(&self) -> WorkerDescription {
-        self.connection.description().clone()
-    }
-
-    /// Formats each protocol as `<protocol> <major>.<minor>`.
+    /// Each protocol as `<protocol> <major>.<minor>`.
     pub fn list_protocols(&self) -> Vec<String> {
         self.describe()
             .protocols
@@ -87,5 +108,14 @@ impl TestWorker {
                 )
             })
             .collect()
+    }
+
+    fn describe_failure(failure: WorkerFailure) -> anyhow::Error {
+        match failure {
+            WorkerFailure::Error(message) => {
+                anyhow!("the worker responded with an error: {message}")
+            }
+            WorkerFailure::Unknown(name) => anyhow!("the worker serves nothing named {name}"),
+        }
     }
 }

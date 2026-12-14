@@ -13,7 +13,6 @@ pub struct PackageFolder {
     projects: Vec<PathBuf>,
 }
 
-/// A package's version, and the version group of the packages that share it.
 struct PackageVersion {
     version: Option<String>,
     version_group: Option<String>,
@@ -67,13 +66,25 @@ impl PackageFolder {
         })
     }
 
+    /// Only the folder's own files are used when it has a project; folders below such a package may be packages of
+    /// their own.
     pub fn find_version_files(tree: &FileTree<'_>, folder: &Path) -> Vec<PathBuf> {
-        tree.files(folder, |path| {
+        let version_files = tree.files(folder, |path| {
             MsBuildFile::is_project(path)
                 || path
                     .file_name()
                     .is_some_and(|name| name == MsBuildFile::DIRECTORY_PROPS)
-        })
+        });
+        let is_in_folder = |file: &PathBuf| file.parent() == Some(folder);
+
+        if version_files
+            .iter()
+            .any(|file| is_in_folder(file) && MsBuildFile::is_project(file))
+        {
+            version_files.into_iter().filter(is_in_folder).collect()
+        } else {
+            version_files
+        }
     }
 
     /// The nearest `Directory.Build.props` above the folder supplies a version shared by the packages below it.

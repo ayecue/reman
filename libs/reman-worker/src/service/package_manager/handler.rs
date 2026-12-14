@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, anyhow};
 use duplex_driver_process::ResponseWriter;
 use reman_es_core::{PathExt, SlashPath};
-use reman_pm_core::{LockFileHandler, PackageManager, PublishPackage, PublishRequest};
+use reman_pm_core::{
+    LockFileHandler, PackageManager, PublishAuthentication, PublishPackage, PublishRequest,
+};
 use reman_protocol_provider::package_manager_provider::{
     CreatePublishPlan, CreatePublishPlanResponse, CreateUpdateCommands,
     CreateUpdateCommandsResponse, Detect, DetectResponse, Failure, FindWorkspaces, ListLockFiles,
@@ -28,6 +30,9 @@ pub(super) struct PackageManagerHandler {
 type Outcome<T> = Result<T, Failure>;
 
 impl PackageManagerHandler {
+    /// The `reman-package-manager` minor whose `CreatePublishPlan` carries `uses_token` and `uses_identity`.
+    const AUTHENTICATION_MINOR: u16 = 1;
+
     pub(super) fn find_lock_file_handler(&self, name: &str) -> Outcome<&dyn LockFileHandler> {
         Ok(self
             .package_managers
@@ -45,7 +50,13 @@ impl PackageManagerHandler {
             .map(|workspace| {
                 manager
                     .detect(root, &workspace.to_native_path())
-                    .with_context(|| format!("detecting {} in {workspace}", manager.name()))
+                    .with_context(|| {
+                        format!(
+                            "detecting {} in {}",
+                            manager.name(),
+                            workspace.to_native_path().describe_folder()
+                        )
+                    })
                     .map_err(Failure::from)
             })
             .collect::<Outcome<_>>()?;
@@ -235,6 +246,7 @@ impl PackageManagerHandler {
     pub(super) fn create_publish_plan(
         &self,
         message: CreatePublishPlan<'_>,
+        protocol_minor: u16,
     ) -> Outcome<CreatePublishPlanResponse> {
         let root = self.root.read()?;
         let manager = self.package_managers.find(&message.package_manager)?;
@@ -257,6 +269,12 @@ impl PackageManagerHandler {
                 })
                 .collect(),
             output: Path::new(&*message.output),
+            authentication: (protocol_minor >= Self::AUTHENTICATION_MINOR).then_some(
+                PublishAuthentication {
+                    uses_token: message.uses_token,
+                    uses_identity: message.uses_identity,
+                },
+            ),
         };
         let plan = manager.publish_plan(&request)?;
 

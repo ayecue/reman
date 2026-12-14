@@ -1,9 +1,13 @@
 use std::path::Path;
 
 use reman_http::HttpClient;
-use reman_pm_core::{PublishPackage, PublishRequest, Registry, UploadFailure};
+use reman_pm_core::{
+    PublishAuthentication, PublishPackage, PublishRequest, Registry, UploadFailure,
+};
 use reman_pm_npm::{NpmPublication, NpmRegistry};
 use reman_test_support::{AnonymousClient, FileServer, RepositoryFixture};
+
+use crate::support::registry::NpmPlan;
 
 #[test]
 fn should_look_up_a_version_uncached_with_the_scope_encoded() {
@@ -68,14 +72,16 @@ fn should_pack_with_the_workspace_package_manager_and_publish_with_a_token_confi
             },
         ],
         output,
+        authentication: Some(PublishAuthentication {
+            uses_token: true,
+            uses_identity: false,
+        }),
     };
     let plan = NpmPublication {
         pack_program: "pnpm",
-        has_identity: false,
     }
     .create_plan(&request)
     .unwrap();
-    // Package files and the configuration are absolute paths, joined with the system's separator.
     let tarball = output.join("typeport-core-1.0.0.tgz");
     let configuration = output.join(".npmrc");
 
@@ -96,7 +102,7 @@ fn should_pack_with_the_workspace_package_manager_and_publish_with_a_token_confi
                 vec![
                     "ts/core: pnpm pack --pack-destination /tmp/out".to_owned(),
                     format!(
-                        ".: npm publish {} --userconfig {}",
+                        ".: npm publish {} --userconfig {} --provenance=false",
                         tarball.display(),
                         configuration.display()
                     )
@@ -105,7 +111,7 @@ fn should_pack_with_the_workspace_package_manager_and_publish_with_a_token_confi
             (
                 "@typeport/cli".to_owned(),
                 vec![format!(
-                    ".: npm publish /artifacts/typeport-cli-1.0.0.tgz --userconfig {}",
+                    ".: npm publish /artifacts/typeport-cli-1.0.0.tgz --userconfig {} --provenance=false",
                     configuration.display()
                 )]
             ),
@@ -122,39 +128,54 @@ fn should_pack_with_the_workspace_package_manager_and_publish_with_a_token_confi
 
 #[test]
 fn should_publish_with_provenance_and_no_token_with_the_ci_identity() {
-    let package = RepositoryFixture::create_package("@typeport/core", "ts/core");
-    let request = PublishRequest {
-        root: Path::new("/repository"),
-        registry: "npm",
-        workspace: Path::new(""),
-        packages: vec![PublishPackage {
-            package: &package,
-            file: None,
-        }],
-        output: Path::new("/tmp/out"),
-    };
-    let plan = NpmPublication {
-        pack_program: "npm",
-        has_identity: true,
-    }
-    .create_plan(&request)
-    .unwrap();
+    let (commands, file_paths) = NpmPlan::create(PublishAuthentication {
+        uses_token: false,
+        uses_identity: true,
+    });
 
     assert_eq!(
-        plan.steps[0]
-            .commands
-            .iter()
-            .map(|command| command.format())
-            .collect::<Vec<_>>(),
+        commands,
         [
             "npm pack --pack-destination /tmp/out".to_owned(),
-            format!(
-                "npm publish {} --provenance",
-                request.output.join("typeport-core-1.0.0.tgz").display()
-            )
+            format!("npm publish {} --provenance", NpmPlan::tarball().display())
         ]
     );
-    assert!(plan.files.is_empty());
+    assert!(file_paths.is_empty());
+}
+
+#[test]
+fn should_publish_with_the_token_configuration_and_provenance_with_both() {
+    let (commands, file_paths) = NpmPlan::create(PublishAuthentication {
+        uses_token: true,
+        uses_identity: true,
+    });
+
+    assert_eq!(
+        commands[1],
+        format!(
+            "npm publish {} --userconfig {} --provenance",
+            NpmPlan::tarball().display(),
+            NpmPlan::configuration().display()
+        )
+    );
+    assert_eq!(file_paths, [NpmPlan::configuration()]);
+}
+
+#[test]
+fn should_publish_without_configuration_and_turn_provenance_off_with_neither() {
+    let (commands, file_paths) = NpmPlan::create(PublishAuthentication {
+        uses_token: false,
+        uses_identity: false,
+    });
+
+    assert_eq!(
+        commands[1],
+        format!(
+            "npm publish {} --provenance=false",
+            NpmPlan::tarball().display()
+        )
+    );
+    assert!(file_paths.is_empty());
 }
 
 #[test]

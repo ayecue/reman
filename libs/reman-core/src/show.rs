@@ -27,7 +27,7 @@ impl fmt::Display for ProjectView<'_> {
         let node = &repository.nodes[self.node];
         let workspace = &repository.workspaces[node.workspace];
 
-        writeln!(f, "{}  {}", node.id, node.path().to_slash())?;
+        writeln!(f, "{}  {}", node.id, node.path().describe_folder())?;
         writeln!(
             f,
             "  language    {}  ({})",
@@ -67,14 +67,9 @@ impl fmt::Display for ProjectView<'_> {
             f,
             "  changelog   {}  ({})",
             node.changelog().to_slash(),
-            changelog.origin.to_slash()
+            changelog.origin
         )?;
-        writeln!(
-            f,
-            "  skip        {:?}  ({})",
-            skip.value,
-            skip.origin.to_slash()
-        )?;
+        writeln!(f, "  skip        {:?}  ({})", skip.value, skip.origin)?;
 
         for (title, from_node) in [("depends on", true), ("used by", false)] {
             let edges = repository

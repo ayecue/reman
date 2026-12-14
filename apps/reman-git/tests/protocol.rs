@@ -6,7 +6,7 @@ use reman_worker_test_support::TestWorker;
 
 #[test]
 fn should_serve_git() {
-    let worker = TestWorker::start("reman-git", env!("CARGO_BIN_EXE_reman-git"));
+    let worker = TestWorker::start("reman-git", env!("CARGO_BIN_EXE_reman-git")).unwrap();
 
     assert_eq!(worker.list_protocols(), ["reman-vcs 1.0"]);
 
@@ -39,21 +39,20 @@ fn should_read_a_checkout_and_a_file_at_head() {
     git(&["commit", "--quiet", "-m", "First"]);
     std::fs::write(dir.path().join("notes.txt"), "Second.\n").unwrap();
 
-    let worker = TestWorker::start_in("reman-git", env!("CARGO_BIN_EXE_reman-git"), dir);
+    let worker = TestWorker::start_in("reman-git", env!("CARGO_BIN_EXE_reman-git"), dir).unwrap();
     let checkout = worker
-        .connection
         .call::<vcs_client::Reman, _, _>(ReadCheckout {
             version_control: "git".into(),
         })
         .unwrap()
-        .ok()
-        .unwrap()
         .checkout;
-    let files = worker.collect::<vcs_client::Reman, _, _>(ReadFiles {
-        version_control: "git".into(),
-        revision: "HEAD".into(),
-        paths: vec!["notes.txt".to_owned(), "absent.txt".to_owned()].into(),
-    });
+    let files = worker
+        .collect::<vcs_client::Reman, _, _>(ReadFiles {
+            version_control: "git".into(),
+            revision: "HEAD".into(),
+            paths: vec!["notes.txt".to_owned(), "absent.txt".to_owned()].into(),
+        })
+        .unwrap();
 
     assert_eq!(checkout.status, ["notes.txt"]);
     assert!(checkout.head.is_some());

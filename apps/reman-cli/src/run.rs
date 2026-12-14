@@ -12,7 +12,7 @@ use reman_core::dependencies::{DependencyUpdate, DependencyVersionSet, LockUpdat
 use reman_core::diff::Diff;
 use reman_core::init::{InitOptions, Initializer};
 use reman_core::release::plan::Plan;
-use reman_core::release::{Preparation, PublishOptions, Publisher, VariableSet};
+use reman_core::release::{Preparation, PublishOptions, PublishSelection, Publisher, VariableSet};
 use reman_core::repository::Repository;
 use reman_core::show::{GraphFormat, GraphView, ProjectView};
 use reman_core::tasks::{self, Mode, RunOptions, Selection};
@@ -44,13 +44,38 @@ impl Cli {
 
     fn run(self) -> Result<ExitCode> {
         match self.command {
-            Command::Workers(command) => command.run(&Self::find_worker_root(&self.root)?),
+            Command::Workers(command) => {
+                command.run(&Self::find_worker_root(&self.root)?)?;
+
+                Ok(ExitCode::SUCCESS)
+            }
             Command::Init {
                 kinds,
                 dev,
                 dry_run,
             } => {
                 let root = Self::find_worker_root(&self.root)?;
+
+                if !root.join(WorkerLock::FILE_NAME).exists() {
+                    if dry_run {
+                        bail!(
+                            "{} is missing: run `reman workers update` and `reman workers install` first, or `reman init` without --dry-run, which runs them",
+                            WorkerLock::FILE_NAME
+                        );
+                    }
+
+                    println!(
+                        "{} is missing: running `reman workers update` and `reman workers install`",
+                        WorkerLock::FILE_NAME
+                    );
+                    WorkersCommand::Update {
+                        names: Vec::new(),
+                        catalogs: Vec::new(),
+                    }
+                    .run(&root)?;
+                    WorkersCommand::Install.run(&root)?;
+                }
+
                 let reman = Self::open(&root)?;
                 let options = InitOptions {
                     date: Self::utc_date(),
@@ -73,7 +98,6 @@ impl Cli {
         }
     }
 
-    /// The workers of the repository at `root`, from its lock and the store.
     fn open(root: &Path) -> Result<Reman> {
         let lock = WorkerLock::read(root)?;
 
@@ -120,7 +144,7 @@ impl Cli {
             .to_path_buf())
     }
 
-    /// This process's environment without the token variables reman knows, for workers that aren't locked yet.
+    /// Workers that aren't locked yet must not receive reman's token variables.
     fn create_worker_environment() -> Vec<(OsString, OsString)> {
         let token_variables = WorkerManager::KNOWN_TOKEN_VARIABLES
             .map(str::to_owned)
@@ -136,7 +160,7 @@ impl Cli {
 }
 
 impl WorkersCommand {
-    fn run(self, root: &Path) -> Result<ExitCode> {
+    fn run(self, root: &Path) -> Result<()> {
         let store = WorkerStore::find()?;
 
         match self {
@@ -251,7 +275,7 @@ impl WorkersCommand {
             }
         }
 
-        Ok(ExitCode::SUCCESS)
+        Ok(())
     }
 }
 
@@ -340,6 +364,8 @@ impl Command {
                 offline,
                 env_file,
                 packages,
+                registries,
+                host,
             }) => {
                 let variables = match &env_file {
                     Some(path) => {
@@ -353,6 +379,8 @@ impl Command {
                     offline,
                     variables,
                     packages,
+                    selection: (!registries.is_empty() || host)
+                        .then_some(PublishSelection { registries, host }),
                 };
                 let publications =
                     Publisher::new(repository, &options)?.publish(&mut std::io::stderr())?;

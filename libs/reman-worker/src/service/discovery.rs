@@ -32,7 +32,12 @@ impl DiscoveryCall<'_> {
                 &FileTree::new(self.root, self.build_folders),
                 &workspace.to_native_path(),
             )
-            .with_context(|| format!("reading the workspace {workspace}"))?;
+            .with_context(|| {
+                format!(
+                    "reading the workspace {}",
+                    workspace.to_native_path().describe_folder()
+                )
+            })?;
 
         Ok(Workspace {
             path: workspace.to_owned(),

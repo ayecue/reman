@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 use indexmap::IndexMap;
 use jiff::civil::Date;
 use matcher::KindRuleSet;
-use reman_es_core::{FIRST_VERSION, Package};
+use reman_es_core::{FIRST_VERSION, Package, PathExt};
 
 use crate::changes::ReleaseRecord;
 use crate::config::{self, File, Kind, ProjectTable, RepositoryTable, WorkspaceTable};
@@ -56,8 +56,9 @@ pub struct Initializer<'a> {
     root: &'a Path,
     options: &'a InitOptions,
     rules: KindRuleSet,
-    present: BTreeSet<PathBuf>,
-    files: BTreeMap<PathBuf, File>,
+    current_files: BTreeMap<PathBuf, File>,
+    new_files: BTreeMap<PathBuf, File>,
+    additions: BTreeMap<PathBuf, File>,
     edits: FileEditSet,
     dev_packages: Vec<String>,
 }
@@ -66,21 +67,27 @@ impl<'a> Initializer<'a> {
     pub fn run(reman: &'a Reman, options: &'a InitOptions) -> Result<InitOutcome> {
         let root = reman.root();
         let tree = reman.tree(root).files(Path::new(""), |_| true);
-        let present = tree
+        let current_files = tree
             .iter()
             .filter(|path| {
                 path.file_name()
                     .is_some_and(|name| name == config::FILE_NAME)
             })
-            .map(|path| path.parent().map(Path::to_path_buf).unwrap_or_default())
-            .collect();
+            .map(|path| {
+                Ok((
+                    path.parent().map(Path::to_path_buf).unwrap_or_default(),
+                    File::read(&root.join(path))?,
+                ))
+            })
+            .collect::<Result<_>>()?;
         let mut initializer = Initializer {
             reman,
             root,
             options,
             rules: KindRuleSet::new(options)?,
-            present,
-            files: BTreeMap::new(),
+            current_files,
+            new_files: BTreeMap::new(),
+            additions: BTreeMap::new(),
             edits: FileEditSet::new(reman.tree(root)),
             dev_packages: Vec::new(),
         };
@@ -104,7 +111,9 @@ impl<'a> Initializer<'a> {
     }
 
     fn add_repository(&mut self) -> Result<()> {
-        if self.present.contains(Path::new("")) {
+        let current = self.current_files.get(Path::new(""));
+
+        if current.is_some_and(|file| file.repository.is_some()) {
             return Ok(());
         }
 
@@ -113,15 +122,21 @@ impl<'a> Initializer<'a> {
             Some(remote_url) => self.find_host(&remote_url)?,
             None => None,
         };
-        let root_file = self.files.entry(PathBuf::new()).or_default();
+        let root_file = if current.is_some() {
+            self.additions.entry(PathBuf::new()).or_default()
+        } else {
+            let root_file = self.new_files.entry(PathBuf::new()).or_default();
 
-        root_file.catalogs.clone_from(&self.options.catalogs);
+            root_file.catalogs.clone_from(&self.options.catalogs);
+
+            root_file
+        };
+
         root_file.repository = Some(RepositoryTable::new(checkout.name(), host));
 
         Ok(())
     }
 
-    /// The first host whose worker recognizes the remote.
     fn find_host(&self, remote_url: &str) -> Result<Option<String>> {
         for host in self.reman.hosts() {
             if host.find_repository(remote_url)?.is_some() {
@@ -150,11 +165,24 @@ impl<'a> Initializer<'a> {
 
             for folders in workspace_lists {
                 for folder in folders {
-                    if self.present.contains(&folder) || self.rules.is_dev_folder(&folder) {
+                    if self.rules.is_dev_folder(&folder) {
                         continue;
                     }
 
-                    let workspaces = &mut self.files.entry(folder).or_default().workspace.0;
+                    let workspaces = if let Some(file) = self.current_files.get(&folder) {
+                        if file
+                            .workspace
+                            .0
+                            .iter()
+                            .any(|workspace| workspace.language == language.name())
+                        {
+                            continue;
+                        }
+
+                        &mut self.additions.entry(folder).or_default().workspace.0
+                    } else {
+                        &mut self.new_files.entry(folder).or_default().workspace.0
+                    };
 
                     if !workspaces
                         .iter()
@@ -177,11 +205,20 @@ impl<'a> Initializer<'a> {
     fn add_projects(&mut self, repository: &Repository) -> Result<()> {
         let mut packages_without_version = IndexMap::<&Language, Vec<&Package>>::new();
 
-        for node in repository
-            .nodes
+        let new_workspaces = self
+            .new_files
             .iter()
-            .filter(|node| !self.present.contains(node.path()))
-        {
+            .chain(&self.additions)
+            .filter(|(_, file)| !file.workspace.is_empty())
+            .map(|(folder, _)| folder.clone())
+            .collect::<BTreeSet<_>>();
+
+        for node in repository.nodes.iter().filter(|node| {
+            self.current_files.get(node.path()).is_none_or(|file| {
+                file.project.is_none()
+                    && new_workspaces.contains(&repository.workspaces[node.workspace].path)
+            })
+        }) {
             let kind = if repository.workspaces[node.workspace].development {
                 None
             } else {
@@ -192,10 +229,14 @@ impl<'a> Initializer<'a> {
                 continue;
             };
 
-            self.files
-                .entry(node.path().to_path_buf())
-                .or_default()
-                .project = Some(ProjectTable::new(kind));
+            let files = if self.current_files.contains_key(node.path()) {
+                &mut self.additions
+            } else {
+                &mut self.new_files
+            };
+
+            files.entry(node.path().to_path_buf()).or_default().project =
+                Some(ProjectTable::new(kind));
 
             packages_without_version
                 .entry(&node.language)
@@ -222,16 +263,19 @@ impl<'a> Initializer<'a> {
             .iter()
             .filter(|node| {
                 node.is_project()
-                    || self
-                        .files
-                        .get(node.path())
-                        .is_some_and(|file| file.project.is_some())
+                    || [&self.new_files, &self.additions].iter().any(|files| {
+                        files
+                            .get(node.path())
+                            .is_some_and(|file| file.project.is_some())
+                    })
             })
             .map(|node| repository.workspaces[node.workspace].path.clone())
             .collect::<BTreeSet<_>>();
 
-        self.files
-            .retain(|folder, file| file.workspace.is_empty() || with_projects.contains(folder));
+        for files in [&mut self.new_files, &mut self.additions] {
+            files
+                .retain(|folder, file| file.workspace.is_empty() || with_projects.contains(folder));
+        }
     }
 
     fn add_record(&mut self, repository: &Repository) -> Result<()> {
@@ -277,10 +321,24 @@ impl<'a> Initializer<'a> {
     }
 
     fn file_texts(&self) -> Result<Vec<(PathBuf, String)>> {
-        self.files
+        let mut texts = self
+            .new_files
             .iter()
             .map(|(folder, file)| Ok((folder.join(config::FILE_NAME), file.render()?)))
-            .collect()
+            .collect::<Result<Vec<_>>>()?;
+
+        for (folder, addition) in &self.additions {
+            let path = folder.join(config::FILE_NAME);
+            let text = std::fs::read_to_string(self.root.join(&path))
+                .with_context(|| format!("reading {}", path.to_slash()))?;
+
+            texts.push((
+                path.clone(),
+                File::add_tables(&text, &path.to_slash(), addition)?,
+            ));
+        }
+
+        Ok(texts)
     }
 
     fn into_outcome(self) -> InitOutcome {

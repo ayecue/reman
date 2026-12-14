@@ -96,7 +96,35 @@ fn should_read_a_workspace_the_root_file_declares() {
 }
 
 #[test]
-fn should_refuse_a_project_in_the_root_file() {
+fn should_read_the_project_of_a_single_crate_from_the_root_file() {
+    let fixture = RepositoryFixture::new();
+
+    fixture
+        .write_file(
+            "reman.toml",
+            &format!(
+                "{}\n[workspace]\nlanguage = \"rust\"\n\n[project]\nkind = \"app\"\n",
+                RepositoryFixture::ROOT_FILE
+            ),
+        )
+        .write_file(
+            "Cargo.toml",
+            "[package]\nname = \"tool\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        )
+        .write_file("src/main.rs", "fn main() {}\n");
+
+    let repository = fixture.repository();
+    let node = &repository.nodes[repository.resolve("tool").unwrap()];
+
+    assert_eq!(
+        (node.id.as_str(), node.is_release_target(), node.changelog()),
+        ("rs/tool", true, std::path::PathBuf::from("CHANGELOG.md"))
+    );
+    assert!(repository.problems.is_empty());
+}
+
+#[test]
+fn should_report_a_project_in_the_root_file_without_a_package_at_the_root() {
     let fixture = RepositoryFixture::new();
 
     fixture.write_file(
@@ -107,9 +135,15 @@ fn should_refuse_a_project_in_the_root_file() {
         ),
     );
 
-    let error = format!("{:#}", fixture.reman().load().err().unwrap());
-
-    assert_eq!(error, "the root reman.toml declares no [project]");
+    assert_eq!(
+        fixture
+            .repository()
+            .problems
+            .iter()
+            .map(|problem| problem.message.as_str())
+            .collect::<Vec<_>>(),
+        ["reman.toml: a [project] outside every [workspace]"]
+    );
 }
 
 #[test]
@@ -192,5 +226,52 @@ fn should_read_the_workspaces_of_two_languages_in_one_folder() {
     assert_eq!(
         fixture.reman().load().err().unwrap().to_string(),
         "reman.toml: two workspaces of the language rust"
+    );
+}
+
+#[test]
+fn should_name_the_root_workspace_with_a_dot() {
+    let fixture = RepositoryFixture::new();
+
+    fixture
+        .write_file(
+            "reman.toml",
+            &format!(
+                "{}\n[workspace]\nlanguage = \"rust\"\n",
+                RepositoryFixture::ROOT_FILE
+            ),
+        )
+        .write_file("Cargo.toml", "[workspace]\nmembers = []\n")
+        .write_file("stray/reman.toml", "[project]\nkind = \"library\"\n");
+
+    assert_eq!(
+        fixture
+            .repository()
+            .problems
+            .iter()
+            .map(|problem| problem.message.as_str())
+            .collect::<Vec<_>>(),
+        ["stray/reman.toml: no package of the rust workspace . lives here"]
+    );
+}
+
+#[test]
+fn should_show_a_default_setting_as_reman_s_default() {
+    let fixture = RepositoryFixture::new();
+
+    fixture
+        .write_cargo_workspace("rs")
+        .write_crate("rs", "core", &[], Some("library"));
+
+    let repository = fixture.repository();
+    let view = reman_core::show::ProjectView {
+        repository: &repository,
+        node: repository.resolve("core").unwrap(),
+    }
+    .to_string();
+
+    assert!(
+        view.contains("  changelog   rs/core/CHANGELOG.md  (reman's default)\n"),
+        "{view}"
     );
 }

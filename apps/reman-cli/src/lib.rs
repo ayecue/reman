@@ -175,6 +175,14 @@ pub enum ReleaseCommand {
         /// a file that no released package names is an error.
         #[arg(long)]
         packages: Option<PathBuf>,
+        /// Uploads only to this registry (repeatable), such as `crates.io`; the host's tags, releases and assets then
+        /// wait for `--host`.
+        #[arg(long = "registry")]
+        registries: Vec<String>,
+        /// Creates the host's tags, releases and assets; with `--registry`, after those uploads, and alone, without
+        /// uploading.
+        #[arg(long)]
+        host: bool,
     },
 }
 
