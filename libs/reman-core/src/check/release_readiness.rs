@@ -19,7 +19,6 @@ struct ReleaseStart {
     change_base: String,
 }
 
-/// The release record along the first-parent history of `HEAD`, read in one call.
 struct RecordHistory {
     path: PathBuf,
     spans: Vec<FileSpan>,
@@ -124,9 +123,10 @@ impl Check<'_> {
             return Ok(());
         };
         let comparison = VersionComparison {
-            base: CommitId::short(start),
             changes: "the change files consumed since",
             fix: FIX.to_owned(),
+            record_origin: format!("{} records", CommitId::short(start)),
+            record_name: format!("the release record of {}", CommitId::short(start)),
         };
 
         if let Some(plan) = self.create_plan(&release_changes, start_record) {
@@ -229,7 +229,6 @@ impl RecordHistory {
             .and_then(|record| record.versions.get(id).cloned()))
     }
 
-    /// The record at a commit that starts or ends a span.
     fn read(&mut self, commit: &str) -> Result<Option<&ReleaseRecord>> {
         let span = self
             .spans

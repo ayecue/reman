@@ -1,9 +1,11 @@
 mod matcher;
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use indexmap::IndexMap;
@@ -15,6 +17,7 @@ use crate::changes::ReleaseRecord;
 use crate::config::{self, File, Kind, ProjectTable, RepositoryTable, WorkspaceTable};
 use crate::edits::FileEditSet;
 use crate::language::Language;
+use crate::package_manager::PackageManager;
 use crate::release::changelog::Changelog;
 use crate::reman::Reman;
 use crate::repository::Repository;
@@ -61,6 +64,7 @@ pub struct Initializer<'a> {
     additions: BTreeMap<PathBuf, File>,
     edits: FileEditSet,
     dev_packages: Vec<String>,
+    duplicate_package_workspaces: BTreeSet<String>,
 }
 
 impl<'a> Initializer<'a> {
@@ -90,6 +94,7 @@ impl<'a> Initializer<'a> {
             additions: BTreeMap::new(),
             edits: FileEditSet::new(reman.tree(root)),
             dev_packages: Vec::new(),
+            duplicate_package_workspaces: BTreeSet::new(),
         };
 
         initializer.add_repository()?;
@@ -147,59 +152,128 @@ impl<'a> Initializer<'a> {
         Ok(None)
     }
 
-    /// When multiple ecosystems or package managers discover a folder, the first one defines its workspace.
+    /// When multiple ecosystems or package managers discover a folder, the first one defines its workspace. A workspace
+    /// that would read a package of a workspace declared or added in the folder before it is omitted.
     fn add_workspaces(&mut self, tree: &[PathBuf]) -> Result<()> {
-        let languages = self.reman.languages();
+        let reman = self.reman;
+        let languages = reman.languages();
         let build_folders = languages.build_folders();
+        let mut packages_by_folder = BTreeMap::<PathBuf, BTreeSet<PathBuf>>::new();
 
         for language in languages.all() {
-            let mut workspace_lists = Vec::new();
+            let mut workspace_candidates = Vec::new();
 
             if language.has_discovery() {
-                workspace_lists.push(language.find_workspaces(build_folders, tree)?);
+                workspace_candidates.push((None, language.find_workspaces(build_folders, tree)?));
             }
 
             for manager in languages.package_managers_of(language) {
-                workspace_lists.push(manager.find_workspaces(build_folders, tree)?);
+                workspace_candidates.push((
+                    Some(Arc::clone(manager)),
+                    manager.find_workspaces(build_folders, tree)?,
+                ));
             }
 
-            for folders in workspace_lists {
+            for (manager, folders) in workspace_candidates {
                 for folder in folders {
-                    if self.rules.is_dev_folder(&folder) {
+                    if self.rules.is_dev_folder(&folder) || self.has_workspace(&folder, language) {
                         continue;
                     }
 
-                    let workspaces = if let Some(file) = self.current_files.get(&folder) {
-                        if file
-                            .workspace
-                            .0
-                            .iter()
-                            .any(|workspace| workspace.language == language.name())
-                        {
-                            continue;
-                        }
-
-                        &mut self.additions.entry(folder).or_default().workspace.0
-                    } else {
-                        &mut self.new_files.entry(folder).or_default().workspace.0
+                    let packages = self.read_packages(language, manager.as_deref(), &folder)?;
+                    let folder_packages = match packages_by_folder.entry(folder.clone()) {
+                        Entry::Occupied(entry) => entry.into_mut(),
+                        Entry::Vacant(entry) => entry.insert(self.read_config_packages(&folder)?),
                     };
 
-                    if !workspaces
+                    if packages
                         .iter()
-                        .any(|workspace| workspace.language == language.name())
+                        .any(|package| folder_packages.contains(package))
                     {
-                        workspaces.push(WorkspaceTable {
-                            language: language.name().to_owned(),
-                            prefix: None,
-                            development: false,
-                            project: None,
-                        });
+                        self.duplicate_package_workspaces
+                            .insert(format!("{} ({language})", folder.describe_folder()));
+
+                        continue;
                     }
+
+                    folder_packages.extend(packages);
+
+                    let file = if self.current_files.contains_key(&folder) {
+                        self.additions.entry(folder).or_default()
+                    } else {
+                        self.new_files.entry(folder).or_default()
+                    };
+
+                    file.workspace.0.push(WorkspaceTable {
+                        language: language.name().to_owned(),
+                        prefix: None,
+                        development: false,
+                        project: None,
+                    });
                 }
             }
         }
 
         Ok(())
+    }
+
+    fn has_workspace(&self, folder: &Path, language: &Language) -> bool {
+        [&self.current_files, &self.additions, &self.new_files]
+            .into_iter()
+            .filter_map(|files| files.get(folder))
+            .flat_map(|file| &file.workspace.0)
+            .any(|workspace| workspace.language == language.name())
+    }
+
+    fn read_config_packages(&self, folder: &Path) -> Result<BTreeSet<PathBuf>> {
+        let languages = self.reman.languages();
+        let mut packages = BTreeSet::new();
+        let Some(file) = self.current_files.get(folder) else {
+            return Ok(packages);
+        };
+
+        for workspace in &file.workspace.0 {
+            let language = languages.find(&workspace.language)?;
+            let setting = self
+                .current_files
+                .get(Path::new(""))
+                .and_then(|root| root.languages.get(language.name()))
+                .and_then(|table| table.package_manager.as_deref());
+            let manager = languages
+                .select_package_managers(&language, setting, &[folder.to_owned()])?
+                .pop()
+                .flatten();
+
+            packages.extend(self.read_packages(&language, manager.as_deref(), folder)?);
+        }
+
+        Ok(packages)
+    }
+
+    fn read_packages(
+        &self,
+        language: &Language,
+        manager: Option<&PackageManager>,
+        folder: &Path,
+    ) -> Result<Vec<PathBuf>> {
+        let build_folders = self.reman.languages().build_folders();
+        let folders = [folder.to_owned()];
+        let workspaces = match manager {
+            Some(manager) => manager.read_packages(build_folders, &folders),
+            None => language.read_packages(build_folders, &folders),
+        }
+        .with_context(|| {
+            format!(
+                "reading the {language} workspace {}",
+                folder.describe_folder()
+            )
+        })?;
+
+        Ok(workspaces
+            .into_iter()
+            .flatten()
+            .map(|package| package.path)
+            .collect())
     }
 
     fn add_projects(&mut self, repository: &Repository) -> Result<()> {
@@ -258,7 +332,7 @@ impl<'a> Initializer<'a> {
     }
 
     fn drop_dev_workspaces(&mut self, repository: &Repository) {
-        let with_projects = repository
+        let project_folders = repository
             .nodes
             .iter()
             .filter(|node| {
@@ -273,8 +347,9 @@ impl<'a> Initializer<'a> {
             .collect::<BTreeSet<_>>();
 
         for files in [&mut self.new_files, &mut self.additions] {
-            files
-                .retain(|folder, file| file.workspace.is_empty() || with_projects.contains(folder));
+            files.retain(|folder, file| {
+                file.workspace.is_empty() || project_folders.contains(folder)
+            });
         }
     }
 
@@ -349,6 +424,18 @@ impl<'a> Initializer<'a> {
                 report,
                 "No [project] (development only), review: {}",
                 self.dev_packages.join(", ")
+            );
+        }
+
+        if !self.duplicate_package_workspaces.is_empty() {
+            let _ = writeln!(
+                report,
+                "No workspace added that reads the packages of another, review: {}",
+                self.duplicate_package_workspaces
+                    .iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
             );
         }
 

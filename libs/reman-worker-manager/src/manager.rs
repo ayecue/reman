@@ -33,6 +33,7 @@ struct ManagedWorker {
     connection: Mutex<Option<Result<Arc<WorkerConnection>, String>>>,
 }
 
+#[derive(Clone)]
 enum WorkerSource {
     Store {
         store: WorkerStore,
@@ -124,7 +125,6 @@ impl WorkerManager {
         })
     }
 
-    /// Creates workers on threads of this process for tests.
     pub fn in_process(root: &Path, workers: Vec<(String, InProcessWorker)>) -> Self {
         WorkerManager {
             root: root.to_owned(),
@@ -139,6 +139,27 @@ impl WorkerManager {
                 })
                 .collect(),
             credentials: CredentialSet::default(),
+            responses: Mutex::default(),
+        }
+    }
+
+    /// The same workers for another repository root, such as a base revision's files; they start as their own
+    /// processes, so the managers share neither connections nor responses.
+    pub fn with_root(&self, root: &Path) -> Self {
+        WorkerManager {
+            root: root.to_owned(),
+            workers: self
+                .workers
+                .iter()
+                .map(|worker| ManagedWorker {
+                    name: worker.name.clone(),
+                    origin: worker.origin.clone(),
+                    source: worker.source.clone(),
+                    description: worker.description.clone(),
+                    connection: Mutex::new(None),
+                })
+                .collect(),
+            credentials: self.credentials.clone(),
             responses: Mutex::default(),
         }
     }
@@ -185,7 +206,7 @@ impl WorkerManager {
         Ok(managed_worker.description.get_or_init(|| description))
     }
 
-    /// Includes each name with its worker index, in worker order.
+    /// The pairs follow worker order.
     pub fn list(&self, kind: WorkerKind) -> Result<Vec<(usize, String)>> {
         let mut names = Vec::new();
 
@@ -310,8 +331,7 @@ impl WorkerManager {
             .map_err(|failure| self.convert_failure(worker, P::KIND, failure))
     }
 
-    /// Collects a stream, reusing an identical earlier response from this run.
-    /// Only for requests whose response is stable during the run.
+    /// Reuses an identical earlier response from this run; the response must be stable during the run.
     pub fn collect_stream_reusable<P, M, I>(&self, worker: usize, message: M) -> Result<Vec<I>>
     where
         P: KindPeer,
@@ -345,8 +365,7 @@ impl WorkerManager {
         }
     }
 
-    /// Reuses an identical earlier response from this run.
-    /// Only for requests whose response is stable during the run.
+    /// Reuses an identical earlier response from this run; the response must be stable during the run.
     pub fn call_reusable<P, M, T>(&self, worker: usize, message: M) -> Result<T>
     where
         P: KindPeer,

@@ -3,8 +3,7 @@ use std::sync::{Arc, Mutex};
 use reman_http::HttpClient;
 use reman_test_support::{FileServer, ServerResponse};
 
-/// Writing a body in one call fails with `ENOBUFS` on macOS when the kernel lacks buffers for it, as when several
-/// servers send large files at once.
+/// Concurrent large writes can exhaust macOS socket buffers (`ENOBUFS`); retries use a new connection.
 #[test]
 fn should_download_large_files_from_several_servers_at_once() {
     let body = (0..32 << 20)
@@ -51,6 +50,22 @@ fn should_download_again_after_a_server_error() {
     assert_eq!(body.as_deref(), Some(&b"binary"[..]));
     assert_eq!(server.request_count(), 2);
     assert_eq!(waits.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn should_download_again_after_the_connection_closes_in_the_body() {
+    let server = FileServer::new();
+    let body = vec![7; 1 << 20];
+
+    server.add_file("worker", &body);
+    server.queue_cutoffs("worker", 1);
+
+    let download = HttpClient::new()
+        .get(&server.url("worker"), 2 << 20)
+        .unwrap();
+
+    assert!(download == Some(body));
+    assert_eq!(server.request_count(), 2);
 }
 
 #[test]

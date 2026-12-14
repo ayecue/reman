@@ -107,6 +107,11 @@ impl Reman {
         }
     }
 
+    /// Uses the same workers at another repository root.
+    pub fn with_root(&self, root: &Path) -> Result<Reman> {
+        Reman::new(self.workers.with_root(root))
+    }
+
     pub fn load(&self) -> Result<Repository> {
         Repository::load_with(self, self.root(), &[])
     }

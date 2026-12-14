@@ -251,7 +251,7 @@ fn should_name_the_root_workspace_with_a_dot() {
             .iter()
             .map(|problem| problem.message.as_str())
             .collect::<Vec<_>>(),
-        ["stray/reman.toml: no package of the rust workspace . lives here"]
+        ["stray/reman.toml: the rust workspace . has no package in this folder"]
     );
 }
 
@@ -273,5 +273,39 @@ fn should_show_a_default_setting_as_reman_s_default() {
     assert!(
         view.contains("  changelog   rs/core/CHANGELOG.md  (reman's default)\n"),
         "{view}"
+    );
+}
+
+#[test]
+fn should_name_both_workspaces_that_read_one_package() {
+    let fixture = RepositoryFixture::new();
+
+    fixture
+        .write_file(
+            "reman.toml",
+            &format!(
+                "{}\n[[workspace]]\nlanguage = \"rust\"\n\n[[workspace]]\nlanguage = \"typescript\"\n",
+                RepositoryFixture::ROOT_FILE
+            ),
+        )
+        .write_file(
+            "Cargo.toml",
+            "[package]\nname = \"tool\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        )
+        .write_file("src/main.rs", "fn main() {}\n")
+        .write_file(
+            "package.json",
+            "{ \"name\": \"tool\", \"version\": \"0.1.0\" }\n",
+        )
+        .write_file(
+            "package-lock.json",
+            "{ \"name\": \"tool\", \"lockfileVersion\": 3, \"packages\": {} }\n",
+        );
+
+    let error = fixture.reman().load().err().unwrap();
+
+    assert_eq!(
+        format!("{error:#}"),
+        ". is a package of both the rust workspace . and the typescript workspace ."
     );
 }

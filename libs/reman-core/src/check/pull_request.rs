@@ -1,10 +1,11 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use reman_es_core::{PathExt, VersionSource};
 
 use super::Check;
+use super::base_tree::BaseTree;
 use crate::changes::{Level, ReleaseRecord};
 use crate::checkout::{Checkout, CommitId};
 use crate::diff::Diff;
@@ -14,9 +15,11 @@ use crate::release::changelog::Changelog;
 use crate::release::plan::{Change, Plan, Release, VersionGroupConflict};
 
 pub(super) struct VersionComparison<'b> {
-    pub base: &'b str,
     pub changes: &'b str,
     pub fix: String,
+    /// Followed by a project's version there, such as "main records".
+    pub record_origin: String,
+    pub record_name: String,
 }
 
 impl Check<'_> {
@@ -42,12 +45,33 @@ impl Check<'_> {
 
         let folder = self.repository.changes();
         let record_path = folder.record_path();
-        let base_record = git
-            .read_file(&base_commit, &record_path)?
-            .map(|text| {
-                ReleaseRecord::parse(&text, &format!("{} at {base}", record_path.to_slash()))
-            })
-            .transpose()?;
+        let record_text = git.read_file(&base_commit, &record_path)?;
+        let comparison = VersionComparison {
+            changes: "the branch's changes",
+            fix: format!("run `reman release prepare` on top of {base}"),
+            record_origin: match record_text {
+                Some(_) => format!("{base} records"),
+                None => format!("the manifests of {base}, which has no release record, give"),
+            },
+            record_name: match record_text {
+                Some(_) => format!("the release record of {base}"),
+                None => format!("the manifests of {base}"),
+            },
+        };
+        let base_record = match record_text {
+            Some(text) => {
+                ReleaseRecord::parse(&text, &format!("{} at {base}", record_path.to_slash()))?
+            }
+            None => BaseTree::write(self.repository, &git, &base_commit)
+                .and_then(|tree| tree.read_record(self.repository))
+                .with_context(|| {
+                    format!(
+                        "reading the versions of {base}, which has no {}",
+                        record_path.to_slash()
+                    )
+                })?,
+        };
+        let base_record = Some(base_record);
         let Some(mut changes) =
             self.resolve_changes(folder.release_files_since(&git, &base_commit), true)
         else {
@@ -58,11 +82,6 @@ impl Check<'_> {
         changes.extend(next_release);
         self.check_declared_versions(&changes, base_record.as_ref());
 
-        let comparison = VersionComparison {
-            base,
-            changes: "the branch's changes",
-            fix: format!("run `reman release prepare` on top of {base}"),
-        };
         let projects = self
             .repository
             .projects()
@@ -129,7 +148,12 @@ impl Check<'_> {
         nodes: &BTreeSet<usize>,
     ) -> Result<()> {
         let record = self.repository.changes().record()?;
-        let VersionComparison { base, changes, fix } = comparison;
+        let VersionComparison {
+            changes,
+            fix,
+            record_origin,
+            record_name,
+        } = comparison;
 
         for (index, node) in self.repository.projects() {
             if !nodes.contains(&index) || node.language.version_source() != VersionSource::Manifest
@@ -143,7 +167,7 @@ impl Check<'_> {
             let id = &node.id;
             let Some(start) = base_record.and_then(|record| record.versions.get(id)) else {
                 self.report.notes.push(format!(
-                    "{id} is not in the release record of {base}, so its version {version} is not checked"
+                    "{id} is not in {record_name}, so its version {version} is not checked"
                 ));
 
                 continue;
@@ -161,7 +185,7 @@ impl Check<'_> {
                 };
 
                 self.report.errors.push(format!(
-                    "{id} is {version}, expected {plan_version}: {base} records {start} and {reason}; {fix}"
+                    "{id} is {version}, expected {plan_version}: {record_origin} {start} and {reason}; {fix}"
                 ));
             } else if release.is_some() {
                 self.check_release_files(node.changelog(), id, version, record.as_ref());

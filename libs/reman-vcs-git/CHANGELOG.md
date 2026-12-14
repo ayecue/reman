@@ -1,5 +1,18 @@
 # reman-vcs-git
 
+## 1.1.1 · 2026-12-14
+
+### Patch changes
+
+- reman-cli, reman-core, reman-worker-manager: `reman check --base` accepts the pull request that adopts reman and prepares its first release: when the base has no
+  release record, the versions of its manifests provide the starting versions, so a prepared version group no longer
+  conflicts and version-only edits of manifests and lock files no longer need a change file. A branch that did not run
+  `reman release prepare` still fails, naming the versions it expects.
+- reman-cli, reman-core: `reman init` no longer adds a workspace that would read the packages of another workspace in the same folder, which made
+  the next command fail; it lists the workspaces it omits for review. Workspaces of different packages in one folder are
+  still added. The error for a package that two workspaces read names both workspaces' languages, and messages about a
+  workspace's package manager name the root folder `.`.
+
 ## 1.1.0 · 2026-12-14
 
 ### Patch changes
