@@ -3,6 +3,7 @@ mod node;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow, bail};
 pub use graph::{Edge, Input, Via};
@@ -18,7 +19,14 @@ use crate::config::{
 };
 use crate::host::Host;
 use crate::language::Language;
+use crate::package_manager::PackageManager;
 use crate::reman::Reman;
+
+pub(crate) struct WorkspaceReader<'a> {
+    pub path: &'a Path,
+    pub language: &'a Language,
+    pub package_manager: Option<&'a Arc<PackageManager>>,
+}
 
 pub struct Repository {
     pub reman: Reman,
@@ -167,18 +175,30 @@ impl Repository {
         }
 
         let workspaces = Self::create_workspaces(reman, &languages, &root_defaults, specs)?;
-        let packages = Self::read_packages(reman, &workspaces)?;
+        let readers = workspaces
+            .iter()
+            .map(|workspace| WorkspaceReader {
+                path: &workspace.path,
+                language: &workspace.language,
+                package_manager: workspace.package_manager.as_ref(),
+            })
+            .collect::<Vec<_>>();
+        let packages = Self::read_packages(reman, &readers)?;
 
         let mut nodes: Vec<Node> = Vec::new();
-        let mut by_path = BTreeMap::<PathBuf, usize>::new();
+        let mut node_indexes_by_path = BTreeMap::<PathBuf, usize>::new();
 
         for (index, (workspace, packages)) in workspaces.iter().zip(packages).enumerate() {
             for package in packages {
-                if let Some(other) = by_path.get(&package.path) {
+                if let Some(other) = node_indexes_by_path.get(&package.path) {
+                    let other = &workspaces[nodes[*other].workspace];
+
                     bail!(
-                        "{} is a package of both {} and {}",
+                        "{} is a package of both the {} workspace {} and the {} workspace {}",
                         package.path.describe_folder(),
-                        workspaces[nodes[*other].workspace].path.describe_folder(),
+                        other.language,
+                        other.path.describe_folder(),
+                        workspace.language,
                         workspace.path.describe_folder()
                     );
                 }
@@ -207,7 +227,7 @@ impl Repository {
                     _ => (None, IndexMap::new()),
                 };
 
-                by_path.insert(package.path.clone(), nodes.len());
+                node_indexes_by_path.insert(package.path.clone(), nodes.len());
                 nodes.push(Node {
                     id: format!("{}/{}", workspace.prefix, package.name),
                     name: package.name.clone(),
@@ -235,12 +255,14 @@ impl Repository {
             .iter()
             .map(|(folder, (path, file))| (folder, path, file.project.is_some()))
             .chain([(&PathBuf::new(), &root_path, root_file.project.is_some())])
-            .filter(|(folder, _, has_project)| *has_project && !by_path.contains_key(*folder))
+            .filter(|(folder, _, has_project)| {
+                *has_project && !node_indexes_by_path.contains_key(*folder)
+            })
             .map(|(folder, path, _)| {
                 Problem::create_error(match Workspace::find_closest(&workspaces, folder) {
                     None => format!("{}: a [project] outside every [workspace]", path.to_slash()),
                     Some(workspace) => format!(
-                        "{}: no package of the {} workspace {} lives here",
+                        "{}: the {} workspace {} has no package in this folder",
                         path.to_slash(),
                         workspaces[workspace].language,
                         workspaces[workspace].path.describe_folder()
@@ -262,7 +284,7 @@ impl Repository {
             files: files.into_values().map(|(path, _)| path).collect(),
         };
 
-        repository.link(&by_path);
+        repository.link(&node_indexes_by_path);
 
         Ok(repository)
     }
@@ -504,7 +526,7 @@ impl Repository {
             .or(workspace.task_defaults.select.as_ref())
     }
 
-    /// Selects the package managers of each language's workspaces in one call per package manager.
+    /// Package-manager selection uses one call per package manager.
     fn create_workspaces(
         reman: &Reman,
         languages: &IndexMap<Language, LanguageTable>,
@@ -576,8 +598,11 @@ impl Repository {
             .collect()
     }
 
-    /// The packages of each workspace, read in one call per ecosystem or package manager.
-    fn read_packages(reman: &Reman, workspaces: &[Workspace]) -> Result<Vec<Vec<Package>>> {
+    /// Reads each ecosystem or package manager in one call.
+    pub(crate) fn read_packages(
+        reman: &Reman,
+        workspaces: &[WorkspaceReader<'_>],
+    ) -> Result<Vec<Vec<Package>>> {
         let mut reader_workspaces = IndexMap::<(String, Option<String>), Vec<usize>>::new();
 
         for (index, workspace) in workspaces.iter().enumerate() {
@@ -606,7 +631,7 @@ impl Repository {
             let first = &workspaces[indexes[0]];
             let folders = indexes
                 .iter()
-                .map(|index| workspaces[*index].path.clone())
+                .map(|index| workspaces[*index].path.to_owned())
                 .collect::<Vec<_>>();
             let describe = || {
                 format!(
@@ -619,7 +644,7 @@ impl Repository {
                         .join(", ")
                 )
             };
-            let packages_by_workspace = match &first.package_manager {
+            let packages_by_workspace = match first.package_manager {
                 Some(manager) => manager.read_packages(build_folders, &folders),
                 None => first.language.read_packages(build_folders, &folders),
             }

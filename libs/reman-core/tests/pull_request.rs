@@ -2,7 +2,9 @@ use reman_core::check::Check;
 use reman_core::checkout::CommitId;
 
 use crate::support::RepositoryFixture;
-use crate::support::pull_request::{check, create_pull_request_diamond};
+use crate::support::pull_request::{
+    check, create_adoption_pull_request, create_pull_request_diamond,
+};
 
 #[test]
 fn should_report_the_versions_of_a_pull_request_that_did_not_prepare_its_release() {
@@ -176,5 +178,50 @@ fn should_report_a_raise_without_its_changelog_section() {
     assert_eq!(
         check(&fixture, &base),
         ["rs/core/CHANGELOG.md has no section for rs/core 0.1.1: run `reman release prepare`"]
+    );
+}
+
+#[test]
+fn should_accept_a_pull_request_that_adopts_reman_and_prepares_its_first_release() {
+    let (fixture, base) = create_adoption_pull_request();
+
+    RepositoryFixture::apply(&fixture.repository());
+    fixture.commit();
+
+    assert_eq!(
+        [
+            "rs/core/Cargo.toml",
+            "rs/app/Cargo.toml",
+            "rs/Cargo.lock",
+            "ts/pad/package.json",
+            "dotnet/Core/Core.csproj",
+        ]
+        .map(|path| fixture.read_file(path).matches("0.3.0").count()),
+        [1, 1, 2, 1, 1]
+    );
+    assert_eq!(check(&fixture, &base), Vec::<String>::new());
+}
+
+#[test]
+fn should_report_a_pull_request_that_adopts_reman_without_preparing_its_release() {
+    let (fixture, base) = create_adoption_pull_request();
+
+    fixture.commit();
+
+    let raise = |id: &str| {
+        format!(
+            "{id} is 0.2.0, expected 0.3.0: the manifests of {base}, which has no release record, give 0.2.0 and the branch's changes raise it `minor`; run `reman release prepare` on top of {base}"
+        )
+    };
+
+    assert_eq!(
+        check(&fixture, &base),
+        [
+            ".changes/pending/adoption.md is pending, but it raises versions: run `reman release prepare` in a pull request".to_owned(),
+            raise("dotnet/Core"),
+            raise("rs/app"),
+            raise("rs/core"),
+            raise("ts/pad"),
+        ]
     );
 }

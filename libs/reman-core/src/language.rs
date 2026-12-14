@@ -31,7 +31,7 @@ struct LanguageDefinition {
     worker: WorkerHandle,
 }
 
-/// Whether a package's newest version can still change, and the packages its definition imports.
+/// `open` means the package's newest version can still change.
 #[derive(Clone, Debug, Default)]
 pub struct VersionState {
     pub open: bool,
@@ -120,7 +120,7 @@ impl Language {
             .collect())
     }
 
-    /// The packages of each workspace, in the order of `workspaces`.
+    /// The results follow the order of `workspaces`.
     pub fn read_packages(
         &self,
         build_folders: &[String],
@@ -440,12 +440,12 @@ impl LanguageRegistry {
                     [manager] => Ok(Some(Arc::clone(manager))),
                     [] => bail!(
                         "no package manager of {language} detected in {}: set `package-manager` in [languages.{language}] ({})",
-                        workspace.to_slash(),
+                        workspace.describe_folder(),
                         names()
                     ),
                     _ => bail!(
                         "{} is a workspace of both {}: set `package-manager` in [languages.{language}]",
-                        workspace.to_slash(),
+                        workspace.describe_folder(),
                         matches
                             .iter()
                             .map(|manager| manager.name())

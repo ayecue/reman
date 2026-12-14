@@ -2,12 +2,13 @@ use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 pub struct FileServer {
     pub base_url: String,
     files: Arc<Mutex<BTreeMap<String, Vec<u8>>>>,
     responses: Arc<Mutex<BTreeMap<String, VecDeque<ServerResponse>>>>,
+    /// Per path, how many more GETs end after half the body.
+    cutoffs: Arc<Mutex<BTreeMap<String, usize>>>,
     requests: Arc<Mutex<Vec<ServerRequest>>>,
     errors: Arc<Mutex<Vec<String>>>,
 }
@@ -29,7 +30,6 @@ pub struct ServerRequest {
 }
 
 impl FileServer {
-    const BUFFER_WAIT: Duration = Duration::from_secs(10);
     const WRITE_SIZE: usize = 64 << 10;
 
     pub fn new() -> Self {
@@ -38,11 +38,13 @@ impl FileServer {
             base_url: format!("http://{}", listener.local_addr().unwrap()),
             files: Arc::default(),
             responses: Arc::default(),
+            cutoffs: Arc::default(),
             requests: Arc::default(),
             errors: Arc::default(),
         };
         let files = Arc::clone(&server.files);
         let responses = Arc::clone(&server.responses);
+        let cutoffs = Arc::clone(&server.cutoffs);
         let requests = Arc::clone(&server.requests);
         let errors = Arc::clone(&server.errors);
         let report = move |error: String| {
@@ -87,6 +89,18 @@ impl FileServer {
                     }
                     None => (201, Vec::new(), Vec::new()),
                 };
+                let is_cutoff = status == 200
+                    && cutoffs
+                        .lock()
+                        .unwrap()
+                        .get_mut(&request.path)
+                        .is_some_and(|count| {
+                            let is_cutoff = *count > 0;
+
+                            *count = count.saturating_sub(1);
+
+                            is_cutoff
+                        });
 
                 requests.lock().unwrap().push(request);
 
@@ -103,11 +117,20 @@ impl FileServer {
                     body.len()
                 );
 
-                if let Err(error) = Self::write_response(&mut stream, head.as_bytes(), &body) {
-                    report(format!(
+                let response_body = if is_cutoff {
+                    &body[..body.len() / 2]
+                } else {
+                    &body
+                };
+
+                match Self::write_response(&mut stream, head.as_bytes(), response_body) {
+                    Ok(()) => {}
+                    // A failed write can be partial, so a retry could send bytes twice.
+                    Err(error) if Self::is_buffer_shortage(&error) => {}
+                    Err(error) => report(format!(
                         "{peer}: writing the response to {path} ({status}, {} bytes): {error}",
                         body.len()
-                    ));
+                    )),
                 }
             }
         });
@@ -115,33 +138,19 @@ impl FileServer {
         server
     }
 
-    /// macOS fails a socket write with `ENOBUFS` while the kernel's network buffers are exhausted, as when several
-    /// servers send large bodies at once; the write succeeds once the readers have drained some.
     fn write_response(stream: &mut TcpStream, head: &[u8], body: &[u8]) -> std::io::Result<()> {
-        const ENOBUFS: i32 = 55;
-
         for chunk in std::iter::once(head).chain(body.chunks(Self::WRITE_SIZE)) {
-            let mut offset = 0;
-            let start = Instant::now();
-
-            while offset < chunk.len() {
-                match stream.write(&chunk[offset..]) {
-                    Ok(0) => return Err(std::io::ErrorKind::WriteZero.into()),
-                    Ok(count) => offset += count,
-                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                    Err(error)
-                        if cfg!(target_os = "macos")
-                            && error.raw_os_error() == Some(ENOBUFS)
-                            && start.elapsed() < Self::BUFFER_WAIT =>
-                    {
-                        std::thread::sleep(Duration::from_millis(10));
-                    }
-                    Err(error) => return Err(error),
-                }
-            }
+            stream.write_all(chunk)?;
         }
 
         Ok(())
+    }
+
+    /// macOS uses `ENOBUFS` when socket buffers are exhausted, possibly after a partial write.
+    fn is_buffer_shortage(error: &std::io::Error) -> bool {
+        const ENOBUFS: i32 = 55;
+
+        cfg!(target_os = "macos") && error.raw_os_error() == Some(ENOBUFS)
     }
 
     fn read_request(stream: &mut TcpStream) -> Result<ServerRequest, String> {
@@ -213,6 +222,14 @@ impl FileServer {
             .lock()
             .unwrap()
             .insert(format!("/{path}"), responses.into());
+    }
+
+    /// The next `count` GETs of `path` send half of its body and close the connection.
+    pub fn queue_cutoffs(&self, path: &str, count: usize) {
+        self.cutoffs
+            .lock()
+            .unwrap()
+            .insert(format!("/{path}"), count);
     }
 
     pub fn request_count(&self) -> usize {

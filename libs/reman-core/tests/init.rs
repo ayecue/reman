@@ -325,3 +325,40 @@ fn should_declare_every_workspace_of_a_root_file_with_one_as_workspace_list() {
         )
     );
 }
+
+#[test]
+fn should_add_no_workspace_that_reads_the_package_of_a_declared_one() {
+    let fixture = RepositoryFixture::new();
+    let tool_file = "[workspace]\nlanguage = \"rust\"\n\n[project]\nkind = \"app\"\n";
+
+    fixture
+        .write_file("tool/reman.toml", tool_file)
+        .write_file(
+            "tool/Cargo.toml",
+            "[package]\nname = \"tool\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        )
+        .write_file("tool/src/main.rs", "fn main() {}\n")
+        .write_file(
+            "tool/package.json",
+            "{ \"name\": \"tool\", \"version\": \"0.1.0\" }\n",
+        )
+        .write_file(
+            "tool/package-lock.json",
+            "{ \"name\": \"tool\", \"lockfileVersion\": 3, \"packages\": {} }\n",
+        );
+
+    let outcome = Initializer::run(&fixture.reman(), &create_options(&[], &[])).unwrap();
+
+    assert_eq!(
+        outcome
+            .edits
+            .read(Path::new("tool/reman.toml"))
+            .unwrap()
+            .unwrap(),
+        tool_file
+    );
+    assert_eq!(
+        outcome.report,
+        "No workspace added that reads the packages of another, review: tool (typescript)\n"
+    );
+}

@@ -127,7 +127,9 @@ versions (`reman release publish` on the main branch).
 
 A pull request that needs no release passes without `release prepare`: a pending change file that names its projects
 `none` releases nothing, and a pull request that changes no project needs none. A project the base's record doesn't
-name yet is noted, not checked. In the default `release` versioning, `check` behaves as described above with or
+name yet is noted, not checked. A base without a release record, as for the pull request that adopts reman, gives
+each project the version of its manifest there, read by the same workers from the base's files, as its record would
+have; a project without a package at the base is new. In the default `release` versioning, `check` behaves as described above with or
 without `--base`, and so does the check `release prepare` runs first.
 
 Without `--base`, as on the main branch and before publishing, `check` requires the prepared state of a branch whose
@@ -379,4 +381,4 @@ it. .NET packages are private when every project is test-only (including
 `IsTestProject`) or sets `<IsPackable>false</IsPackable>`. Running `init` again
 fills only what is missing: new files, and in an existing `reman.toml` the workspaces it lacks (one more makes them
 all `[[workspace]]`) and the `[project]` of a package that only such a workspace brings, such as a single crate at the
-root. Other content in an existing file is unchanged.
+root. A workspace that would read a package of another workspace in its folder, declared or added before it, is omitted and listed for review. Other content in an existing file is unchanged.
