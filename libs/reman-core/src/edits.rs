@@ -13,15 +13,15 @@ enum Edit {
 }
 
 #[derive(Debug)]
-pub struct EditTable {
+pub struct FileEditSet {
     root: PathBuf,
     build_folders: Vec<String>,
     edits: IndexMap<PathBuf, Edit>,
 }
 
-impl EditTable {
+impl FileEditSet {
     pub fn new(tree: FileTree<'_>) -> Self {
-        EditTable {
+        FileEditSet {
             root: tree.root().to_owned(),
             build_folders: tree.build_folders().to_vec(),
             edits: IndexMap::new(),
@@ -30,6 +30,10 @@ impl EditTable {
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    pub fn build_folders(&self) -> &[String] {
+        &self.build_folders
     }
 
     pub fn read(&self, path: &Path) -> Result<Option<String>> {
@@ -148,16 +152,16 @@ impl EditTable {
     }
 }
 
-impl FileEditor for EditTable {
+impl FileEditor for FileEditSet {
     fn tree(&self) -> FileTree<'_> {
         FileTree::new(&self.root, &self.build_folders)
     }
 
     fn read(&self, path: &Path) -> Result<Option<String>> {
-        EditTable::read(self, path)
+        FileEditSet::read(self, path)
     }
 
     fn write(&mut self, path: &Path, text: String) {
-        EditTable::write(self, path, text);
+        FileEditSet::write(self, path, text);
     }
 }

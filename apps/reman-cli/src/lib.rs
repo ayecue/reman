@@ -8,7 +8,7 @@ use reman_core::init::KindPattern;
 
 /// Repository's release manager: projects, versions, change files, changelogs, releases, lints and tests.
 #[derive(Parser)]
-#[command(name = "reman")]
+#[command(name = "reman", version)]
 pub struct Cli {
     /// Folder inside the repository (default: the current one).
     #[arg(long, global = true, default_value = ".")]
@@ -76,23 +76,22 @@ pub enum Command {
     Test {
         suites: Vec<String>,
         #[command(flatten)]
-        args: TaskOptions,
+        options: TaskOptions,
     },
     /// Executes the `generate` and `build` suites: rewrites generated files, then rebuilds what reads them.
     Generate(TaskOptions),
     /// Registry packages the lock files of one language resolve to different semver-compatible versions.
     #[command(subcommand)]
     Dependencies(DependenciesCommand),
-    /// Released worker binaries of the `source` plugins: `reman.lock` and the user's cache.
-    #[cfg(feature = "workers")]
+    /// The workers `reman.lock` pins: `update` locks the newest of the catalogs, `install` downloads them.
     #[command(subcommand)]
-    Plugins(PluginsCommand),
+    Workers(WorkersCommand),
     /// Executes tasks from arbitrary suites.
     Run {
         #[arg(required = true)]
         suites: Vec<String>,
         #[command(flatten)]
-        args: TaskOptions,
+        options: TaskOptions,
     },
 }
 
@@ -109,19 +108,40 @@ pub enum DependenciesCommand {
     },
 }
 
-#[cfg(feature = "workers")]
 #[derive(Subcommand)]
-pub enum PluginsCommand {
-    /// Downloads the binary `reman.lock` pins for this platform into the cache, checking its SHA-256.
+pub enum WorkersCommand {
+    /// Downloads the locked workers for this platform into the store, checking their SHA-256.
     Install,
-    /// Reads the manifest of each `source` (default: every plugin) and pins its release in `reman.lock`.
+    /// Reads the catalogs of [catalogs] and locks the newest version of each worker this reman supports.
     Update {
-        /// The plugins to update (default: every `source` plugin).
+        /// The workers to update (default: every worker).
         names: Vec<String>,
-        #[arg(long)]
-        dry_run: bool,
+        /// Reads the catalog NAME of [catalogs] from URL, or from a file path, instead; the lock still names the URL
+        /// of [catalogs].
+        #[arg(long = "catalog", value_name = "NAME=URL")]
+        catalogs: Vec<String>,
     },
-    /// Each plugin's version, source, and whether this platform's binary is cached.
+    /// Copies worker binaries into a folder as `<name>-<target>` and lists them in its reman-catalog.json, as a
+    /// release publishes them; each binary runs once to describe what it serves, so it runs on this machine.
+    Catalog {
+        /// The version of the workers.
+        #[arg(long)]
+        version: String,
+        /// The URL of the folder, which the catalog prefixes to each file name (default: the folder's file:// URL).
+        #[arg(long)]
+        url: Option<String>,
+        /// The target triple of the binaries (default: this machine's).
+        #[arg(long)]
+        target: Option<String>,
+        /// The folder; a catalog in it gains the binaries.
+        #[arg(long)]
+        output: PathBuf,
+        /// Adds the catalog of this folder and its binaries, such as another target's (repeatable).
+        #[arg(long = "merge", value_name = "FOLDER")]
+        merges: Vec<PathBuf>,
+        binaries: Vec<PathBuf>,
+    },
+    /// Each locked worker's version, kinds, and whether it is installed.
     List,
 }
 
@@ -151,6 +171,10 @@ pub enum ReleaseCommand {
         /// Reads the tokens from this file (such as `.env`), which git must not track; a dry run then checks them.
         #[arg(long)]
         env_file: Option<PathBuf>,
+        /// Uploads a released package from its file in this folder (as packing names it) instead of packing it;
+        /// a file that no released package names is an error.
+        #[arg(long)]
+        packages: Option<PathBuf>,
     },
 }
 

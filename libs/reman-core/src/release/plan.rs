@@ -6,7 +6,7 @@ use anyhow::{Context, Result, bail};
 use reman_es_core::{PathExt, VersionSource};
 
 use crate::changes::{ChangeFile, Level, ReleaseRecord};
-use crate::repository::Repository;
+use crate::repository::{Node, Repository};
 
 #[derive(Clone, Debug)]
 pub struct Change {
@@ -51,13 +51,32 @@ pub struct Note {
 }
 
 impl Change {
+    /// A pending change file: every package it names exists.
     pub fn resolve(repository: &Repository, file: &ChangeFile) -> Result<Change> {
+        Self::resolve_names(repository, file, false)
+    }
+
+    /// A change file an earlier release consumed, which is history: packages removed since are skipped.
+    pub fn resolve_history(repository: &Repository, file: &ChangeFile) -> Result<Change> {
+        Self::resolve_names(repository, file, true)
+    }
+
+    fn resolve_names(
+        repository: &Repository,
+        file: &ChangeFile,
+        is_historical: bool,
+    ) -> Result<Change> {
         let mut levels: Vec<(usize, Level)> = Vec::new();
 
         for (name, level) in &file.levels {
-            let node = repository
-                .resolve(name)
-                .with_context(|| file.path.to_slash())?;
+            let node = match repository
+                .find_node(name)
+                .with_context(|| file.path.to_slash())?
+            {
+                Some(node) => node,
+                None if is_historical => continue,
+                None => bail!("{}: no package is `{name}`", file.path.to_slash()),
+            };
 
             if !repository.nodes[node].is_project() {
                 bail!(
@@ -155,6 +174,8 @@ impl Plan {
         record: Option<&ReleaseRecord>,
         start: VersionStart,
     ) -> Result<Plan> {
+        Self::check_group_versions(repository)?;
+
         let mut notes: BTreeMap<usize, Vec<Note>> = BTreeMap::new();
 
         for change in changes {
@@ -189,13 +210,49 @@ impl Plan {
         Ok(plan)
     }
 
+    /// The projects of a group start at one version, before anything is written.
+    fn check_group_versions(repository: &Repository) -> Result<()> {
+        let mut groups = BTreeMap::<&str, Vec<&Node>>::new();
+
+        for (_, node) in repository.projects() {
+            if let Some(group) = &node.version_group {
+                groups.entry(group).or_default().push(node);
+            }
+        }
+
+        for (group, nodes) in groups {
+            if nodes
+                .iter()
+                .any(|node| node.package.version != nodes[0].package.version)
+            {
+                bail!(
+                    "the version group {group} has projects at different versions ({}): give them one version first",
+                    nodes
+                        .iter()
+                        .map(|node| format!(
+                            "{} {}",
+                            node.id,
+                            node.package
+                                .version
+                                .as_deref()
+                                .unwrap_or("without a version")
+                        ))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+            }
+        }
+
+        Ok(())
+    }
+
     fn raise_version_groups(repository: &Repository, releases: &mut [Release]) {
         let mut levels = BTreeMap::<&str, Level>::new();
         let group_of = |release: &Release| {
             let node = &repository.nodes[release.node];
 
-            (node.language.version_scheme().source() == VersionSource::Manifest)
-                .then_some(node.package.version_group.as_deref())
+            (node.language.version_source() == VersionSource::Manifest)
+                .then_some(node.version_group.as_deref())
                 .flatten()
         };
 
@@ -228,7 +285,7 @@ impl Plan {
         let mut groups = BTreeMap::<&str, Vec<usize>>::new();
 
         for (index, node) in repository.projects() {
-            if let Some(group) = &node.package.version_group {
+            if let Some(group) = &node.version_group {
                 groups.entry(group).or_default().push(index);
             }
         }
@@ -343,11 +400,31 @@ impl Release {
             .version
             .clone()
             .with_context(|| format!("{} has no version", package.id))?;
-        let (previous, version) = match package.language.version_scheme().source() {
+        let (previous, version) = match package.language.version_source() {
             VersionSource::Manifest => {
-                let previous = match record_version {
-                    Some(version) if start == VersionStart::Record => version.clone(),
-                    _ => current,
+                // A project the record lacks starts at its group's recorded version, else at its current version,
+                // which its first release retains.
+                let group_version = || {
+                    let group = package.version_group.as_ref()?;
+
+                    repository
+                        .nodes
+                        .iter()
+                        .filter(|other| other.version_group.as_ref() == Some(group))
+                        .find_map(|other| record?.versions.get(&other.id))
+                };
+                let previous = match (start, record_version.or_else(group_version)) {
+                    (VersionStart::Record, Some(version)) => version.clone(),
+                    (VersionStart::Record, None) => {
+                        return Ok(Release {
+                            node,
+                            previous: current.clone(),
+                            version: current,
+                            level,
+                            notes,
+                        });
+                    }
+                    (VersionStart::Manifest, _) => current,
                 };
                 let semver_version = semver::Version::parse(&previous).with_context(|| {
                     format!("{}: `{previous}` is not a semver version", package.id)

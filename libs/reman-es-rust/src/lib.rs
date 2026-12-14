@@ -3,10 +3,10 @@ mod manifest;
 mod versions;
 
 use anyhow::Result;
-pub use environment::Environment;
+pub use environment::CargoEnvironment;
 pub use manifest::CargoManifest;
 use reman_es_core::{DefaultTaskTable, Ecosystem, FileEditor, VersionChange, VersionScheme};
-use versions::ManifestTable;
+use versions::ManifestVersionEditor;
 
 pub struct Rust;
 
@@ -34,6 +34,6 @@ impl VersionScheme for Rust {
         changes: &[VersionChange<'_>],
         edits: &mut dyn FileEditor,
     ) -> Result<()> {
-        ManifestTable::new(edits).write_versions(changes)
+        ManifestVersionEditor::new(edits).write_versions(changes)
     }
 }

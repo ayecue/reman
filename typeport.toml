@@ -1,19 +1,36 @@
-# reman-worker-protocol must package without the protocol folder.
+# The crates must package without the schema and protocol folders; each role is a crate of its own.
 [[target]]
 language = "rs"
-folders = ["protocols/reman-worker"]
-output = "libs/reman-worker-protocol/src/generated"
+folders = ["schemas/reman"]
+output = "libs/reman-schema/src/generated"
+codecs = ["binary"]
+
+[[target]]
+language = "rs"
+folders = [
+    "protocols/reman-ecosystem",
+    "protocols/reman-package-manager",
+    "protocols/reman-registry",
+    "protocols/reman-vcs",
+    "protocols/reman-host",
+    "protocols/reman-worker",
+]
+output = "libs/reman-protocol-client/src/generated"
 role = "client"
+roots = ["schemas"]
+options = { modules = "reman_schema::{snake}" }
 
 [[target]]
 language = "rs"
-folders = ["protocols/reman-worker"]
-output = "libs/reman-worker-protocol/src/generated"
+folders = [
+    "protocols/reman-ecosystem",
+    "protocols/reman-package-manager",
+    "protocols/reman-registry",
+    "protocols/reman-vcs",
+    "protocols/reman-host",
+    "protocols/reman-worker",
+]
+output = "libs/reman-protocol-provider/src/generated"
 role = "provider"
-
-[[target]]
-language = "rs"
-folders = ["libs/reman-worker-test/fixtures/reman-worker-2"]
-output = "libs/reman-worker-test/src/later"
-major = 2
-role = "provider"
+roots = ["schemas"]
+options = { modules = "reman_schema::{snake}" }

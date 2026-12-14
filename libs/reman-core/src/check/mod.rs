@@ -6,9 +6,9 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use reman_es_core::{PathExt, Scope, VersionSource};
-use reman_vcs_core::CommitId;
 
 use crate::changes::{ChangeFile, Level, ReleaseRecord};
+use crate::checkout::CommitId;
 use crate::config::VersionRaise;
 use crate::diff::Diff;
 use crate::release::plan::{Change, Plan, VersionGroupConflict};
@@ -69,13 +69,13 @@ impl<'a> Check<'a> {
 
     fn check_problems(&mut self) {
         for problem in &self.repository.problems {
-            let list = if problem.error {
+            let messages = if problem.error {
                 &mut self.report.errors
             } else {
                 &mut self.report.notes
             };
 
-            list.push(problem.message.clone());
+            messages.push(problem.message.clone());
         }
     }
 
@@ -111,7 +111,7 @@ impl<'a> Check<'a> {
                     .errors
                     .push(format!("{} has no version in its manifest", node.id)),
                 Some(version)
-                    if node.language.version_scheme().source() == VersionSource::Manifest
+                    if node.language.version_source() == VersionSource::Manifest
                         && semver::Version::parse(version).is_err() =>
                 {
                     self.report
@@ -202,7 +202,7 @@ impl<'a> Check<'a> {
 
     fn check_changes(&mut self, scope: ChangeScope<'_>) -> Result<()> {
         let folder = self.repository.changes();
-        let Some(changes) = self.resolve_changes(folder.files()) else {
+        let Some(changes) = self.resolve_changes(folder.files(), false) else {
             return Ok(());
         };
         let base = match scope {
@@ -230,11 +230,19 @@ impl<'a> Check<'a> {
         Ok(())
     }
 
-    fn resolve_changes(&mut self, files: Result<Vec<ChangeFile>>) -> Option<Vec<Change>> {
+    /// `is_historical` for change files that releases consumed, which may name packages removed since.
+    fn resolve_changes(
+        &mut self,
+        files: Result<Vec<ChangeFile>>,
+        is_historical: bool,
+    ) -> Option<Vec<Change>> {
         let changes = files.and_then(|files| {
             files
                 .iter()
-                .map(|file| Change::resolve(self.repository, file))
+                .map(|file| match is_historical {
+                    true => Change::resolve_history(self.repository, file),
+                    false => Change::resolve(self.repository, file),
+                })
                 .collect()
         });
 
@@ -275,13 +283,13 @@ impl<'a> Check<'a> {
         let mut levels = BTreeMap::<usize, Level>::new();
 
         for (node, level) in changes.iter().flat_map(|change| &change.levels) {
-            let entry = levels.entry(*node).or_insert(Level::None);
+            let declared_level = levels.entry(*node).or_insert(Level::None);
 
-            *entry = (*entry).max(*level);
+            *declared_level = (*declared_level).max(*level);
         }
 
         for (index, node) in self.repository.projects() {
-            if node.language.version_scheme().source() != VersionSource::History {
+            if node.language.version_source() != VersionSource::History {
                 continue;
             }
 

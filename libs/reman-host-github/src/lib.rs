@@ -1,19 +1,17 @@
-use anyhow::{Context, Result};
-use octocrab::Octocrab;
-use octocrab::params::repos::Reference;
-use octocrab::repos::releases::MakeLatest;
+use std::path::Path;
+use std::sync::Arc;
+
+use anyhow::{Context, Result, bail};
 use reman_host_core::{Host, Release, RemoteRepository};
+use reman_http::{AuthorizedClient, HttpBody, HttpRequest, HttpResponse};
 use serde::Deserialize;
 use serde_json::json;
-use tokio::runtime::Runtime;
 
 pub struct GitHub;
 
 pub struct GitHubRepository {
-    client: Octocrab,
-    runtime: Runtime,
-    owner: String,
-    name: String,
+    client: Arc<dyn AuthorizedClient>,
+    repository: String,
 }
 
 #[derive(Deserialize)]
@@ -21,9 +19,23 @@ struct TagObject {
     sha: String,
 }
 
+#[derive(Deserialize)]
+struct ReleaseObject {
+    tag_name: String,
+    upload_url: String,
+    assets: Vec<AssetObject>,
+}
+
+#[derive(Deserialize)]
+struct AssetObject {
+    name: String,
+}
+
 impl GitHub {
+    const API: &str = "https://api.github.com";
     const HOST: &str = "github.com";
     const TOKEN_VARIABLES: [&str; 2] = ["GITHUB_TOKEN", "GH_TOKEN"];
+    const UPLOADS: &str = "https://uploads.github.com";
 }
 
 impl Host for GitHub {
@@ -52,113 +64,199 @@ impl Host for GitHub {
         &Self::TOKEN_VARIABLES
     }
 
-    fn connect(&self, repository: &str, token: Option<&str>) -> Result<Box<dyn RemoteRepository>> {
-        let (owner, name) = repository
-            .split_once('/')
-            .with_context(|| format!("`{repository}` is not `owner/name`"))?;
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()?;
-        let client = {
-            let _context = runtime.enter();
-            let builder = Octocrab::builder();
+    fn token_origins(&self) -> Vec<String> {
+        vec![Self::API.to_owned(), Self::UPLOADS.to_owned()]
+    }
 
-            match token {
-                Some(token) => builder.personal_token(token.to_owned()).build()?,
-                None => builder.build()?,
-            }
-        };
+    fn authorization(&self) -> &str {
+        "Bearer {token}"
+    }
+
+    fn connect(
+        &self,
+        repository: &str,
+        client: Arc<dyn AuthorizedClient>,
+    ) -> Result<Box<dyn RemoteRepository>> {
+        if repository.split('/').count() != 2 {
+            bail!("`{repository}` is not `owner/name`");
+        }
 
         Ok(Box::new(GitHubRepository {
             client,
-            runtime,
-            owner: owner.to_owned(),
-            name: name.to_owned(),
+            repository: repository.to_owned(),
         }))
     }
 }
 
 impl RemoteRepository for GitHubRepository {
     fn has_tag(&self, tag: &str) -> Result<bool> {
-        let reference = Reference::Tag(tag.to_owned());
-        let response = self.runtime.block_on(
-            self.client
-                .repos(&self.owner, &self.name)
-                .get_ref(&reference),
-        );
+        let response = self
+            .send(HttpRequest::new(
+                "GET",
+                &self.api_url(&format!("git/ref/tags/{}", Self::encode(tag, true))),
+            ))
+            .with_context(|| format!("reading the tag {tag}"))?;
 
-        match response {
-            Ok(_) => Ok(true),
-            Err(octocrab::Error::GitHub { source, .. }) if source.status_code == 404 => Ok(false),
-            Err(error) => Err(error).with_context(|| format!("reading the tag {tag}")),
+        match response.status {
+            404 => Ok(false),
+            _ => Self::check(&response)
+                .map(|()| true)
+                .with_context(|| format!("reading the tag {tag}")),
         }
     }
 
-    /// GitHub finds a draft release by its tag only in the release list, whose first page has the newest releases.
     fn has_release(&self, tag: &str) -> Result<bool> {
-        let repository = self.client.repos(&self.owner, &self.name);
-        let releases = repository.releases();
-
-        self.runtime
-            .block_on(async {
-                match releases.get_by_tag(tag).await {
-                    Ok(_) => return Ok(true),
-                    Err(octocrab::Error::GitHub { source, .. }) if source.status_code == 404 => {}
-                    Err(error) => return Err(error),
-                }
-
-                let page = releases.list().per_page(100).send().await?;
-
-                Ok(page.items.iter().any(|release| release.tag_name == tag))
-            })
-            .with_context(|| format!("reading the release of {tag}"))
+        Ok(self
+            .find_release(tag)
+            .with_context(|| format!("reading the release of {tag}"))?
+            .is_some())
     }
 
     /// GitHub draft releases do not create their tag.
     fn create_tag(&self, release: &Release<'_>) -> Result<()> {
-        let repository = self.client.repos(&self.owner, &self.name);
-        let tag_route = format!("/repos/{}/{}/git/tags", self.owner, self.name);
-        let tag_body = json!({
-            "tag": release.tag,
-            "message": release.title,
-            "object": release.commit,
-            "type": "commit",
-        });
+        let tag: TagObject = self
+            .post(
+                "git/tags",
+                &json!({
+                    "tag": release.tag,
+                    "message": release.title,
+                    "object": release.commit,
+                    "type": "commit",
+                }),
+            )
+            .and_then(|response| Ok(serde_json::from_slice(&response.body)?))
+            .with_context(|| format!("creating the tag {}", release.tag))?;
 
-        self.runtime
-            .block_on(async {
-                let tag: TagObject = self.client.post(tag_route, Some(&tag_body)).await?;
+        self.post(
+            "git/refs",
+            &json!({ "ref": format!("refs/tags/{}", release.tag), "sha": tag.sha }),
+        )
+        .with_context(|| format!("creating the tag {}", release.tag))?;
 
-                repository
-                    .create_ref(&Reference::Tag(release.tag.to_owned()), tag.sha)
-                    .await?;
-
-                Ok::<_, octocrab::Error>(())
-            })
-            .with_context(|| format!("creating the tag {}", release.tag))
+        Ok(())
     }
 
     fn create_release(&self, release: &Release<'_>) -> Result<()> {
-        let latest = if release.latest {
-            MakeLatest::True
-        } else {
-            MakeLatest::False
-        };
-
-        self.runtime
-            .block_on(
-                self.client
-                    .repos(&self.owner, &self.name)
-                    .releases()
-                    .create(release.tag)
-                    .name(release.title)
-                    .body(release.notes)
-                    .draft(release.draft)
-                    .make_latest(latest)
-                    .send(),
-            )
-            .with_context(|| format!("creating the release of {}", release.tag))?;
+        self.post(
+            "releases",
+            &json!({
+                "tag_name": release.tag,
+                "name": release.title,
+                "body": release.notes,
+                "draft": release.draft,
+                "make_latest": if release.latest { "true" } else { "false" },
+            }),
+        )
+        .with_context(|| format!("creating the release of {}", release.tag))?;
 
         Ok(())
+    }
+
+    fn release_assets(&self, tag: &str) -> Result<Vec<String>> {
+        let release = self
+            .find_release(tag)
+            .with_context(|| format!("reading the release of {tag}"))?
+            .with_context(|| format!("no release of {tag}"))?;
+
+        Ok(release.assets.into_iter().map(|asset| asset.name).collect())
+    }
+
+    fn upload_asset(&self, tag: &str, name: &str, path: &Path) -> Result<()> {
+        let release = self
+            .find_release(tag)
+            .with_context(|| format!("reading the release of {tag}"))?
+            .with_context(|| format!("no release of {tag}"))?;
+        // `upload_url` is a URI template: `…/assets{?name,label}`.
+        let upload_url = release
+            .upload_url
+            .split('{')
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        let response = self.send(
+            HttpRequest::new(
+                "POST",
+                &format!("{upload_url}?name={}", Self::encode(name, false)),
+            )
+            .header("Content-Type", "application/octet-stream")
+            .body(HttpBody::File(path.to_owned())),
+        )?;
+
+        Self::check(&response).with_context(|| format!("uploading {name} to the release of {tag}"))
+    }
+}
+
+impl GitHubRepository {
+    const RELEASE_PAGE: usize = 100;
+
+    fn api_url(&self, path: &str) -> String {
+        format!("{}/repos/{}/{path}", GitHub::API, self.repository)
+    }
+
+    fn send(&self, request: HttpRequest) -> Result<HttpResponse> {
+        self.client.send(
+            request
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .header("User-Agent", "reman"),
+        )
+    }
+
+    fn post(&self, path: &str, body: &serde_json::Value) -> Result<HttpResponse> {
+        let response = self.send(
+            HttpRequest::new("POST", &self.api_url(path))
+                .header("Content-Type", "application/json")
+                .body(HttpBody::Bytes(serde_json::to_vec(body)?)),
+        )?;
+
+        Self::check(&response)?;
+
+        Ok(response)
+    }
+
+    fn check(response: &HttpResponse) -> Result<()> {
+        if !response.is_success() {
+            bail!("GitHub responded {}: {}", response.status, response.text());
+        }
+
+        Ok(())
+    }
+
+    /// GitHub finds a draft release by its tag only in the release list, whose first page has the newest releases.
+    fn find_release(&self, tag: &str) -> Result<Option<ReleaseObject>> {
+        let response = self.send(HttpRequest::new(
+            "GET",
+            &self.api_url(&format!("releases/tags/{}", Self::encode(tag, true))),
+        ))?;
+
+        if response.status != 404 {
+            Self::check(&response)?;
+
+            return Ok(Some(serde_json::from_slice(&response.body)?));
+        }
+
+        let response = self.send(HttpRequest::new(
+            "GET",
+            &self.api_url(&format!("releases?per_page={}", Self::RELEASE_PAGE)),
+        ))?;
+
+        Self::check(&response)?;
+
+        let releases: Vec<ReleaseObject> = serde_json::from_slice(&response.body)?;
+
+        Ok(releases.into_iter().find(|release| release.tag_name == tag))
+    }
+
+    /// Percent-encodes everything but unreserved characters, and `/` in a path, which tags may contain.
+    fn encode(text: &str, is_path: bool) -> String {
+        text.bytes()
+            .map(|byte| match byte {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                    (byte as char).to_string()
+                }
+                b'/' if is_path => "/".to_owned(),
+                byte => format!("%{byte:02X}"),
+            })
+            .collect()
     }
 }

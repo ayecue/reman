@@ -47,19 +47,53 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
-      # The protocol history and bindings lint tasks run the `typeport` command.
       - name: typeport
-        run: cargo install typeport-cli --version 0.1.0 --locked
+        run: cargo install typeport-cli --version 0.2.0 --locked
       - name: Build
-        run: cargo build --workspace --all-targets
+        run: cargo build --workspace --all-targets --all-features
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - name: rustfmt
         run: cargo +nightly fmt --all --check
       - name: Tests
-        run: cargo nextest run --workspace --no-tests=warn --no-fail-fast
+        run: cargo nextest run --workspace --all-features --no-tests=warn --no-fail-fast
+      - name: reman's workers
+        run: scripts/install-workers.sh
       - name: Protocol history and bindings
         run: cargo reman lint --task histories --task bindings --task dependency-versions
+
+  features:
+    name: Worker features
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: features
+          cache-on-failure: true
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: Crate graph
+        run: scripts/check-crate-graph.sh
+      - name: Each worker with its own features
+        run: |
+          for worker in reman-git reman-github reman-rust reman-typescript reman-dotnet; do
+            cargo clippy --locked -p "$worker" --all-targets -- -D warnings
+            cargo nextest run --locked -p "$worker" --no-tests=warn --no-fail-fast
+          done
+      - name: reman-worker and reman-protocol-provider with each single feature
+        run: |
+          for features in "" ecosystem package-manager registry vcs host; do
+            for package in reman-worker reman-protocol-provider; do
+              cargo clippy --locked -p "$package" --all-targets --features "$features" -- -D warnings
+              cargo nextest run --locked -p "$package" --features "$features" --no-tests=pass --no-fail-fast
+            done
+          done
 
   release-check:
     name: Release check
@@ -78,6 +112,8 @@ jobs:
         with:
           shared-key: rust
           save-if: false
+      - name: reman's workers
+        run: scripts/install-workers.sh
       - name: reman check
         env:
           BASE_REF: ${{ github.base_ref }}

@@ -1,0 +1,86 @@
+use core 1.0;
+use reman;
+
+/// Registries, the destinations of package uploads: version lookup and the classification of failed uploads. reman
+/// opens the channel with the repository root over the worker's standard input and output, and stops the worker when
+/// the run ends. A worker never sees a token: reman sends the requests that need one.
+protocol RemanRegistry = "reman-registry" {
+    open Session;
+
+    // An upload's error output is sent in one message.
+    limit 64MiB;
+
+    flavour stdio {
+        max_message = 64MiB;
+    }
+
+    /// The worker.
+    provider Worker {
+        /// Whether the registry has each package at its version.
+        message LookUpVersions {
+            registry: string,
+            packages: list<RegistryPackage>,
+        } -> Result<Stream<LookUpProgress>, Failure> timeout 90s
+        message ClassifyUploadFailure {
+            registry: string,
+            /// The upload command's error output.
+            output: string,
+        } -> Result<ClassifyUploadFailureResponse, Failure> timeout 30s
+    }
+
+    /// reman, which sends a worker's requests that need a token.
+    client Reman {
+        message SendRequest {
+            request: HttpRequest,
+        } -> Stream(_, RequestOutcome)<RequestWait> timeout 11m
+    }
+}
+
+struct Session {
+    /// Absolute, in the platform's form.
+    root: string,
+}
+
+struct ClassifyUploadFailureResponse {
+    failure: UploadFailure,
+}
+
+/// One `Presence` per package, in the order of the request, and the waits of its requests.
+union LookUpProgress {
+    Presence {
+        present: bool,
+    },
+    /// One of the worker's requests waits before reman or the worker sends it again, until the time in milliseconds
+    /// since the Unix epoch; repeated at least every 30 seconds of the wait.
+    Waiting {
+        until: u64,
+        reason: string,
+    },
+}
+
+/// reman waits before it sends the request again; repeated at least every 30 seconds of the wait.
+struct RequestWait {
+    /// Milliseconds since the Unix epoch.
+    until: u64,
+    reason: string,
+}
+
+/// The response, or why reman sent none: a refused credential or origin, or a failed connection.
+union RequestOutcome {
+    Response {
+        response: HttpResponse,
+    },
+    Failed {
+        reason: string,
+    },
+}
+
+union Failure {
+    Error {
+        message: string,
+    },
+    /// The worker serves no registry of this name; for a request, the credential names none.
+    Unknown {
+        name: string,
+    },
+}

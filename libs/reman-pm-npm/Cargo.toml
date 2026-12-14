@@ -1,11 +1,12 @@
 [package]
 name = "reman-pm-npm"
-description = "npm: package.json workspaces, package-lock.json versions and package scripts"
+description = "npm: package.json workspaces, package-lock.json versions, package scripts, and npm's registry, which npm publish uploads to"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
+publish = false
 include.workspace = true
 autotests = false
 
@@ -15,6 +16,7 @@ doctest = false
 [dependencies]
 reman-es-core.workspace = true
 reman-es-typescript.workspace = true
+reman-http.workspace = true
 reman-pm-core.workspace = true
 anyhow.workspace = true
 semver.workspace = true
@@ -22,6 +24,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+reman-http.workspace = true
 reman-core.workspace = true
 reman-es-core.workspace = true
 reman-test-support = { path = "../reman-test-support" }

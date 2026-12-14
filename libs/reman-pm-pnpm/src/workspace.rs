@@ -43,7 +43,7 @@ impl PnpmWorkspace {
         })
     }
 
-    pub fn packages(&self, tree: &FileTree<'_>) -> Result<Vec<Package>> {
+    pub fn find_packages(&self, tree: &FileTree<'_>) -> Result<Vec<Package>> {
         let manifests = tree.files(&self.folder, |path| {
             path.file_name()
                 .is_some_and(|name| name == PackageJson::FILE_NAME)
@@ -55,7 +55,7 @@ impl PnpmWorkspace {
 
             if self.contains(&folder)
                 && let Some(package) = PackageJson::read(tree.root(), &folder)?
-                    .into_package(|name, specifier| self.target_of(name, specifier))
+                    .into_package(|name, specifier| self.resolve_target(name, specifier))
             {
                 packages.push(package);
             }
@@ -64,8 +64,7 @@ impl PnpmWorkspace {
         Ok(packages)
     }
 
-    /// Resolves override links and `workspace:` specifiers.
-    fn target_of(&self, name: &str, specifier: &str) -> Option<Target> {
+    fn resolve_target(&self, name: &str, specifier: &str) -> Option<Target> {
         if let Some(link) = self
             .overrides
             .get(name)

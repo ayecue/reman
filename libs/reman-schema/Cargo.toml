@@ -1,0 +1,21 @@
+[package]
+name = "reman-schema"
+description = "The schema reman's worker protocols share, and its conversions to and from reman's types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-es-core.workspace = true
+typecast-binary.workspace = true
+typecast-core.workspace = true
+typedef-core.workspace = true
+
+[lints]
+workspace = true

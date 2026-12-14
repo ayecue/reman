@@ -7,11 +7,11 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 pub struct PackageLock {
     #[serde(default)]
-    packages: BTreeMap<String, PackageLockEntry>,
+    packages: BTreeMap<String, LockPackage>,
 }
 
 #[derive(Deserialize)]
-struct PackageLockEntry {
+struct LockPackage {
     version: Option<String>,
     #[serde(rename = "resolved")]
     tarball: Option<String>,

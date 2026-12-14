@@ -38,7 +38,7 @@ impl NpmWorkspace {
     }
 
     /// npm links a dependency to the workspace's package of its name, whatever its version range.
-    pub fn packages(&self, tree: &FileTree<'_>) -> Result<Vec<Package>> {
+    pub fn find_packages(&self, tree: &FileTree<'_>) -> Result<Vec<Package>> {
         let mut manifests = Vec::new();
 
         for file in tree.files(&self.folder, |path| {

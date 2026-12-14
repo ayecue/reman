@@ -1,10 +1,10 @@
 use reman_core::init::Initializer;
 
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 
 #[test]
 fn should_leave_out_a_dotnet_package_whose_projects_are_not_packable() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_file(
@@ -21,8 +21,7 @@ fn should_leave_out_a_dotnet_package_whose_projects_are_not_packable() {
 
     let outcome = Initializer::run(
         &fixture.reman(),
-        fixture.root(),
-        &Fixture::create_init_options(&[], &[]),
+        &RepositoryFixture::create_init_options(&[], &[]),
     )
     .unwrap();
 

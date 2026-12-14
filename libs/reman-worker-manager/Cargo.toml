@@ -1,0 +1,37 @@
+[package]
+name = "reman-worker-manager"
+description = "reman's workers: catalogs, reman.lock, the store of installed workers, and the processes of a run with one channel per protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-http.workspace = true
+reman-protocol-client.workspace = true
+reman-schema.workspace = true
+anyhow.workspace = true
+duplex-core.workspace = true
+duplex-driver-process = { workspace = true, features = ["host"] }
+duplex-driver-stream.workspace = true
+duplex-tokio.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["rt", "io-util", "sync", "time", "macros"] }
+toml.workspace = true
+typecast-binary.workspace = true
+
+# SHA-256 with CPU instructions; x86_64 needs no `asm`, and MSVC cannot assemble sha2-asm.
+[target.'cfg(all(target_arch = "aarch64", not(target_env = "msvc")))'.dependencies]
+sha2 = { workspace = true, features = ["asm"] }
+
+[lints]
+workspace = true

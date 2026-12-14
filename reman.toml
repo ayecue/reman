@@ -1,5 +1,9 @@
+[catalogs]
+reman = "https://github.com/ayecue/reman/releases/latest/download/reman-catalog.json"
+
 [repository]
-github = "ayecue/reman"
+vcs = "git"
+host = "github"
 tag = "{name}/v{version}"
 changes = ".changes"
 versioning = "pull-request"
@@ -8,15 +12,14 @@ versioning = "pull-request"
 changelog = "CHANGELOG.md"
 skip = ["tests/**", "README.md"]
 
-# Every crate inherits `[workspace.package] version`, so the projects form one version group: a release moves all of
-# them to one version, at the highest level a change file names.
+# The shared workspace version puts every crate in one version group.
 [workspace]
 language = "rust"
 
-# `typeport` is the command of the crate typeport-cli: `cargo install typeport-cli --version 0.1.0 --locked`.
+# `typeport` is the command of the crate typeport-cli: `cargo install typeport-cli --version 0.2.0 --locked`.
 [tasks.histories]
 suite = "lint"
-run = "typeport check protocols/reman-worker"
+run = "typeport check --root schemas schemas/* protocols/*"
 
 [tasks.bindings]
 suite = "lint"

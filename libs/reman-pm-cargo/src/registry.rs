@@ -3,8 +3,9 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use anyhow::{Context, Result};
-use reman_es_core::Package;
-use reman_pm_core::{HttpClient, PublishCommand, Registry};
+use reman_es_core::{Command, Package};
+use reman_http::{AuthorizedClient, HttpClient};
+use reman_pm_core::{PublishPlan, PublishStep, Registry, UploadFailure};
 
 use crate::CargoHome;
 
@@ -51,8 +52,23 @@ impl Registry for CratesIndex {
         &["CARGO_REGISTRY_TOKEN"]
     }
 
-    fn has_version(&self, http: &HttpClient, package: &Package, version: &str) -> Result<bool> {
-        let url = format!("{}/{}", self.url, Self::file_path(&package.name));
+    fn token_origins(&self) -> Vec<String> {
+        vec!["https://crates.io".to_owned()]
+    }
+
+    fn authorization(&self) -> &str {
+        "{token}"
+    }
+
+    /// The sparse index is public.
+    fn has_version(
+        &self,
+        http: &HttpClient,
+        _client: &dyn AuthorizedClient,
+        name: &str,
+        version: &str,
+    ) -> Result<bool> {
+        let url = format!("{}/{}", self.url, Self::file_path(name));
         let Some(response_bytes) = http.get(&url, Self::RESPONSE_BYTE_LIMIT)? else {
             return Ok(false);
         };
@@ -71,37 +87,47 @@ impl Registry for CratesIndex {
         Ok(false)
     }
 
-    fn publish_command(&self, packages: &[&Package]) -> PublishCommand {
-        let mut arguments = ["cargo", "publish", "--locked"].map(str::to_owned).to_vec();
+    fn classify_failure(&self, output: &str) -> UploadFailure {
+        match Self::parse_retry_time(output) {
+            Some(time) => UploadFailure::RateLimit(time),
+            None => UploadFailure::Other,
+        }
+    }
+}
+
+impl CratesIndex {
+    pub fn create_publish_plan(
+        root: &Path,
+        cargo_home: &CargoHome,
+        workspace: &Path,
+        packages: &[&Package],
+    ) -> Result<PublishPlan> {
+        let mut command = Command::new("cargo", workspace.to_owned())
+            .environment("CARGO_TARGET_DIR", Self::PUBLISH_TARGET)
+            .arguments(["publish", "--locked"]);
 
         for package in packages {
-            arguments.push("--package".to_owned());
-            arguments.push(package.name.clone());
+            command = command.arguments(["--package", &package.name]);
         }
 
-        PublishCommand {
-            arguments,
-            environment_overrides: vec![(
-                "CARGO_TARGET_DIR".to_owned(),
-                Self::PUBLISH_TARGET.to_owned(),
-            )],
-        }
+        let mut removals = cargo_home.find_registry_sources(packages)?;
+
+        removals.push(root.join(workspace).join(Self::PUBLISH_TARGET));
+
+        Ok(PublishPlan {
+            removals,
+            files: Vec::new(),
+            steps: vec![PublishStep {
+                packages: packages
+                    .iter()
+                    .map(|package| package.name.clone())
+                    .collect(),
+                commands: vec![command],
+            }],
+        })
     }
 
-    fn prepare_publish(&self, workspace: &Path, packages: &[&Package]) -> Result<()> {
-        CargoHome::find()?.remove_registry_sources(packages)?;
-
-        let publish_target = workspace.join(Self::PUBLISH_TARGET);
-
-        if publish_target.exists() {
-            std::fs::remove_dir_all(&publish_target)
-                .with_context(|| format!("removing {}", publish_target.display()))?;
-        }
-
-        Ok(())
-    }
-
-    fn parse_retry_time(&self, stderr: &str) -> Option<SystemTime> {
+    fn parse_retry_time(stderr: &str) -> Option<SystemTime> {
         let text = stderr.split_whitespace().collect::<Vec<_>>().join(" ");
         let (_, status_text) = text.split_once("429 Too Many Requests")?;
         let (_, date_text) = status_text.split_once("try again after ")?;

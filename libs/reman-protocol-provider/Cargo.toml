@@ -1,0 +1,32 @@
+[package]
+name = "reman-protocol-provider"
+description = "A worker's side of reman's five worker protocols, one feature per kind of worker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+
+[lib]
+doctest = false
+
+[features]
+ecosystem = []
+package-manager = []
+registry = []
+vcs = []
+host = []
+
+[dependencies]
+reman-schema.workspace = true
+anyhow.workspace = true
+duplex-core.workspace = true
+duplex-driver-process = { workspace = true, features = ["worker"] }
+duplex-tokio.workspace = true
+typecast-binary.workspace = true
+typecast-core.workspace = true
+typedef-core.workspace = true
+
+[lints]
+workspace = true

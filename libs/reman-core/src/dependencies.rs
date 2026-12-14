@@ -1,13 +1,14 @@
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use reman_es_core::PathExt;
-use reman_pm_core::PackageManager;
+use indexmap::IndexMap;
+use reman_es_core::{Command, PathExt};
 use semver::Version;
 
 use crate::language::Language;
+use crate::package_manager::{LockUpdateRequest, PackageManager};
 use crate::repository::Repository;
 
 #[derive(Debug)]
@@ -22,52 +23,58 @@ pub struct LockUpdate {
     pub workspace: PathBuf,
     pub lock: PathBuf,
     pub packages: Vec<(String, String)>,
-    pub arguments: Vec<String>,
+    pub command: Command,
 }
 
-pub struct DependencyVersionTable {
+pub struct DependencyVersionSet {
     drifts: Vec<VersionDrift>,
-    managers: BTreeMap<PathBuf, Arc<dyn PackageManager>>,
+    managers: BTreeMap<PathBuf, Arc<PackageManager>>,
 }
 
 struct LockLag<'a> {
     packages: Vec<(&'a str, String)>,
 }
 
-pub type LockCommand<'a> = &'a mut dyn FnMut(&LockUpdate) -> Result<bool>;
+pub type LockUpdater<'a> = &'a mut dyn FnMut(&LockUpdate) -> Result<bool>;
 
 type CompatibilityKey = (u64, u64, u64);
 
-impl DependencyVersionTable {
+impl DependencyVersionSet {
+    /// Reads the lock files of each package manager in one call.
     pub fn read(repository: &Repository) -> Result<Self> {
         let mut packages: BTreeMap<(&str, String, CompatibilityKey), VersionDrift> =
             BTreeMap::new();
         let mut managers = BTreeMap::new();
+        let mut manager_workspaces =
+            IndexMap::<(&str, &str), (&Arc<PackageManager>, &Language, Vec<PathBuf>)>::new();
 
         for workspace in &repository.workspaces {
-            let (Some(manager), Some(files)) =
-                (&workspace.package_manager, workspace.lock_file_handler())
-            else {
+            let Some(manager) = workspace.lock_manager() else {
                 continue;
             };
-            let language = &workspace.language;
 
-            for lock in files.lock_files(&workspace.path)? {
-                let path = repository.root.join(&lock);
+            manager_workspaces
+                .entry((workspace.language.name(), manager.name()))
+                .or_insert_with(|| (manager, &workspace.language, Vec::new()))
+                .2
+                .push(workspace.path.clone());
+        }
 
-                if !path.is_file() {
-                    continue;
-                }
+        for (manager, language, workspaces) in manager_workspaces.into_values() {
+            let locks = manager
+                .list_lock_files(&workspaces)?
+                .into_iter()
+                .flatten()
+                .filter(|lock| repository.root.join(lock).is_file())
+                .collect::<Vec<_>>();
+            let lock_packages = manager
+                .read_registry_packages(&locks)
+                .with_context(|| format!("reading the {} lock files", manager.name()))?;
 
-                let text = std::fs::read_to_string(&path)
-                    .with_context(|| format!("reading {}", lock.to_slash()))?;
-
+            for (lock, lock_packages) in locks.into_iter().zip(lock_packages) {
                 managers.insert(lock.clone(), Arc::clone(manager));
 
-                for package in files
-                    .parse_registry_packages(&text)
-                    .with_context(|| format!("parsing {}", lock.to_slash()))?
-                {
+                for package in lock_packages {
                     let key = Self::to_compatibility_key(&package.version);
                     let drift = packages
                         .entry((language.name(), package.name.clone(), key))
@@ -99,36 +106,47 @@ impl DependencyVersionTable {
         &self.drifts
     }
 
+    /// Requests the commands of each package manager's lock files in one call.
     pub fn create_updates(
         &self,
-        root: &Path,
         names: &[String],
         depths: &BTreeMap<PathBuf, usize>,
     ) -> Result<Vec<LockUpdate>> {
-        let mut updates = Vec::new();
+        let mut groups = IndexMap::<&str, (&Arc<PackageManager>, Vec<LockUpdateRequest>)>::new();
 
         for (lock, LockLag { packages }) in self.find_lags(names) {
-            let Some(files) = self
-                .managers
-                .get(&lock)
-                .and_then(|manager| manager.lock_file_handler())
-            else {
+            let Some(manager) = self.managers.get(&lock) else {
                 continue;
             };
-            let text = std::fs::read_to_string(root.join(&lock))
-                .with_context(|| format!("reading {}", lock.to_slash()))?;
-            let depth = depths.get(&lock).copied().unwrap_or_default();
 
-            if let Some(arguments) = files.update_command(&text, &packages, depth)? {
-                updates.push(LockUpdate {
-                    workspace: lock.parent().map(PathBuf::from).unwrap_or_default(),
+            groups
+                .entry(manager.name())
+                .or_insert_with(|| (manager, Vec::new()))
+                .1
+                .push(LockUpdateRequest {
+                    depth: depths.get(&lock).copied().unwrap_or_default(),
+                    lock,
                     packages: packages
                         .into_iter()
                         .map(|(name, version)| (name.to_owned(), version))
                         .collect(),
-                    lock,
-                    arguments,
                 });
+        }
+
+        let mut updates = Vec::new();
+
+        for (manager, requests) in groups.into_values() {
+            let commands = manager.create_update_commands(&requests)?;
+
+            for (request, command) in requests.into_iter().zip(commands) {
+                if let Some(command) = command {
+                    updates.push(LockUpdate {
+                        workspace: request.lock.parent().map(PathBuf::from).unwrap_or_default(),
+                        lock: request.lock,
+                        packages: request.packages,
+                        command,
+                    });
+                }
             }
         }
 
@@ -214,13 +232,12 @@ impl<'a> DependencyUpdate<'a> {
 
     pub fn run(
         &mut self,
-        mut execute: Option<LockCommand<'_>>,
+        mut execute: Option<LockUpdater<'_>>,
         report: &mut dyn FnMut(&LockUpdate),
     ) -> Result<()> {
         for _ in 0..Self::ROUNDS {
-            let versions = DependencyVersionTable::read(self.repository)?;
-            let updates =
-                versions.create_updates(&self.repository.root, &self.names, &self.depths)?;
+            let versions = DependencyVersionSet::read(self.repository)?;
+            let updates = versions.create_updates(&self.names, &self.depths)?;
 
             if updates.is_empty() {
                 return Ok(());
@@ -238,17 +255,17 @@ impl<'a> DependencyUpdate<'a> {
                 if !execute(update)? {
                     anyhow::bail!(
                         "`{}` failed in {}",
-                        update.arguments.join(" "),
-                        update.workspace.to_slash()
+                        update.command.format(),
+                        update.command.describe_folder()
                     );
                 }
             }
 
-            let versions_after = DependencyVersionTable::read(self.repository)?;
+            let versions_after = DependencyVersionSet::read(self.repository)?;
             let after = versions_after.find_lags(&self.names);
 
             for update in &updates {
-                let has_blocked_package = after.get(&update.lock).is_some_and(|lag| {
+                let has_version_lag = after.get(&update.lock).is_some_and(|lag| {
                     lag.packages.iter().any(|(name, version)| {
                         update
                             .packages
@@ -257,7 +274,7 @@ impl<'a> DependencyUpdate<'a> {
                     })
                 });
 
-                if has_blocked_package {
+                if has_version_lag {
                     let depth = self.depths.entry(update.lock.clone()).or_default();
 
                     *depth = (*depth + 1).min(Self::MAX_DEPTH);

@@ -5,7 +5,7 @@ mod workspace;
 
 use std::path::{Path, PathBuf};
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 pub use cargo_home::CargoHome;
 use lock::CargoLock;
 pub use registry::CratesIndex;
@@ -13,7 +13,10 @@ use reman_es_core::{
     DefaultTaskTable, FileEditor, FileTree, Package, PackageDiscovery, VersionChange,
 };
 use reman_es_rust::CargoManifest;
-use reman_pm_core::{LockChange, LockFileHandler, PackageManager, Registry, RegistryPackage};
+use reman_pm_core::{
+    LockChange, LockFileHandler, PackageManager, PublishPlan, PublishRequest, Registry,
+    RegistryPackage,
+};
 use workspace::CargoWorkspace;
 
 pub struct Cargo;
@@ -42,8 +45,47 @@ impl PackageManager for Cargo {
         Some(self)
     }
 
-    fn registry(&self) -> Option<&dyn Registry> {
-        Some(&CratesIndex::CRATES_IO)
+    fn registry(&self) -> Option<&str> {
+        Some(CratesIndex::CRATES_IO.name())
+    }
+
+    fn publish_plan(&self, request: &PublishRequest<'_>) -> Result<PublishPlan> {
+        if request.registry != CratesIndex::CRATES_IO.name() {
+            bail!("crates.io is the only registry Cargo publishes to");
+        }
+
+        if let Some(publish) = request
+            .packages
+            .iter()
+            .find(|publish| publish.file.is_some())
+        {
+            bail!(
+                "{}: Cargo uploads crates from their sources, so the package file can't be used",
+                publish.package.name
+            );
+        }
+
+        let packages = request
+            .packages
+            .iter()
+            .map(|publish| publish.package)
+            .collect::<Vec<_>>();
+
+        CratesIndex::create_publish_plan(
+            request.root,
+            &CargoHome::find()?,
+            request.workspace,
+            &packages,
+        )
+    }
+
+    /// Cargo uploads crates from their sources, so a plan containing this file fails.
+    fn package_file_name(&self, package: &Package) -> Option<String> {
+        Some(format!(
+            "{}-{}.crate",
+            package.name,
+            package.version.as_deref()?
+        ))
     }
 
     fn task_defaults(&self) -> Result<DefaultTaskTable> {
@@ -73,7 +115,7 @@ impl PackageDiscovery for Cargo {
     }
 
     fn packages(&self, tree: &FileTree<'_>, workspace: &Path) -> Result<Vec<Package>> {
-        CargoWorkspace::read(tree.root(), workspace)?.packages(tree)
+        CargoWorkspace::read(tree.root(), workspace)?.find_packages(tree)
     }
 }
 

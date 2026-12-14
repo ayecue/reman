@@ -173,12 +173,12 @@ impl Repository {
 
             queue.extend(self.dependents(node, &[Scope::Normal]));
 
-            if let Some(group) = &self.nodes[node].package.version_group {
+            if let Some(group) = &self.nodes[node].version_group {
                 queue.extend(
                     self.nodes
                         .iter()
                         .enumerate()
-                        .filter(|(_, other)| other.package.version_group.as_ref() == Some(group))
+                        .filter(|(_, other)| other.version_group.as_ref() == Some(group))
                         .map(|(index, _)| index),
                 );
             }

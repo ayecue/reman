@@ -15,7 +15,7 @@ const DEPENDENCY_FIELDS: [(&str, Scope); 4] = [
 
 pub struct PackageJson {
     folder: PathBuf,
-    json: Value,
+    document: Value,
 }
 
 impl PackageJson {
@@ -30,7 +30,7 @@ impl PackageJson {
 
         Ok(PackageJson {
             folder: folder.to_owned(),
-            json,
+            document: json,
         })
     }
 
@@ -47,29 +47,31 @@ impl PackageJson {
     }
 
     pub fn name(&self) -> Option<&str> {
-        self.json.get("name")?.as_str()
+        self.document.get("name")?.as_str()
     }
 
     pub fn field(&self, name: &str) -> Option<&Value> {
-        self.json.get(name)
+        self.document.get(name)
     }
 
-    /// `target_of` resolves package-manager-specific specifiers such as `workspace:`.
-    pub fn into_package(self, target_of: impl Fn(&str, &str) -> Option<Target>) -> Option<Package> {
+    pub fn into_package(
+        self,
+        resolve_target: impl Fn(&str, &str) -> Option<Target>,
+    ) -> Option<Package> {
         let name = self.name()?.to_owned();
 
         Some(Package {
             name,
             version: self
-                .json
+                .document
                 .get("version")
                 .and_then(Value::as_str)
                 .map(str::to_owned),
             version_group: None,
-            dependencies: self.dependencies(target_of),
+            dependencies: self.dependencies(resolve_target),
             references: Vec::new(),
-            is_private: self.json.get("private").and_then(Value::as_bool) == Some(true),
-            binary: self.json.get("bin").is_some(),
+            is_private: self.document.get("private").and_then(Value::as_bool) == Some(true),
+            binary: self.document.get("bin").is_some(),
             library: true,
             path: self.folder,
         })
@@ -95,19 +97,22 @@ impl PackageJson {
         }
     }
 
-    fn dependencies(&self, target_of: impl Fn(&str, &str) -> Option<Target>) -> Vec<Dependency> {
+    fn dependencies(
+        &self,
+        resolve_target: impl Fn(&str, &str) -> Option<Target>,
+    ) -> Vec<Dependency> {
         let mut dependencies = Vec::new();
 
         for (field, scope) in DEPENDENCY_FIELDS {
             for (name, specifier) in self
-                .json
+                .document
                 .get(field)
                 .and_then(Value::as_object)
                 .into_iter()
                 .flatten()
             {
                 let specifier = specifier.as_str().unwrap_or_default();
-                let target = target_of(name, specifier).or_else(|| {
+                let target = resolve_target(name, specifier).or_else(|| {
                     Self::extract_local_path(specifier)
                         .map(|link| Target::Path(self.folder.join(link).normalize()))
                 });

@@ -1,5 +1,9 @@
 target
 
+# reman's own repository runs the workers built from its commit (scripts/install-workers.sh), since a core that changes
+# a protocol can't talk to released workers; other repositories commit their lock.
+reman.lock
+
 # The tokens of a local publication; .env.example lists them.
 .env
 

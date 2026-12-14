@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use reman_es_core::{FileEditor, FileTree};
 
-use super::Fixture;
+use super::RepositoryFixture;
 
 pub const WORKSPACE: &str = r#"
 [workspace]
@@ -21,8 +21,8 @@ app = { path = "app", version = "0.1" }
 
 pub const LOCK: &str = "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\n \"left\",\n \"right\",\n]\n\n[[package]]\nname = \"core\"\nversion = \"0.1.0\"\n\n[[package]]\nname = \"left\"\nversion = \"0.1.0\"\ndependencies = [\n \"core\",\n]\n\n[[package]]\nname = \"right\"\nversion = \"0.1.0\"\ndependencies = [\n \"core\",\n]\n\n[[package]]\nname = \"tests\"\nversion = \"0.1.0\"\n";
 
-pub fn create_version_group_workspace() -> Fixture {
-    let fixture = Fixture::new();
+pub fn create_version_group_workspace() -> RepositoryFixture {
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_file("rs/Cargo.toml", WORKSPACE)
@@ -39,7 +39,7 @@ pub fn create_version_group_workspace() -> Fixture {
 }
 
 pub fn write_version_group_crate(
-    fixture: &Fixture,
+    fixture: &RepositoryFixture,
     name: &str,
     dependencies: &[&str],
     is_project: bool,

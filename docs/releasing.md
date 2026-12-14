@@ -1,13 +1,26 @@
 # Releasing reman
 
-reman releases itself. Its 19 published crates inherit `[workspace.package] version`, so they form one version group
-and always share a version. `[languages.rust] publish = true` in the root [`reman.toml`](../reman.toml) makes
-`release publish` upload them to crates.io; `reman-cli`, the one app, gets the tag `v<version>` and a GitHub release.
+reman releases itself. Its crates inherit `[workspace.package] version`, so they form one version group and always
+share a version. `[languages.rust] publish = true` in the root [`reman.toml`](../reman.toml) makes `release publish`
+upload the 12 published ones to crates.io: `reman-cli`, `reman-core`, `reman-es-core`, `reman-host-core`, `reman-http`,
+`reman-pm-core`, `reman-schema`, `reman-protocol-client`, `reman-protocol-provider`, `reman-vcs-core`, `reman-worker`
+and `reman-worker-manager`, what
+`cargo install reman-cli` and third-party workers need. The five workers ship as release binaries, and they, the
+implementations they compose and the test crates are `publish = false`. `reman-cli`, the one released app, gets the tag
+`v<version>` and a GitHub release with these assets:
+
+- `reman-<target>[.exe]` for the 8 targets x86_64 and aarch64 × Linux gnu and musl, macOS and Windows, which
+  `cargo binstall reman-cli` downloads (`[package.metadata.binstall]` of `apps/reman-cli/Cargo.toml`);
+- `reman-rust`, `reman-typescript`, `reman-dotnet`, `reman-git` and `reman-github` for the same targets;
+- `reman-catalog.json`, the catalog of the workers, which `[catalogs] reman` names through
+  `releases/latest/download/`;
+- `SHA256SUMS` of all of them.
 
 reman uses pull-request versioning (`versioning = "pull-request"` in `[repository]`): each pull request raises the
 versions of its own changes, and merging it into `main` publishes them from GitHub Actions. The workflow
 [`release.yml`](../.github/workflows/release.yml) runs `cargo reman release publish` with a short-lived crates.io token
-from trusted publishing and the job's `GITHUB_TOKEN`, so no release token is stored anywhere.
+from trusted publishing and the job's `GITHUB_TOKEN`, so no release token is stored anywhere, except for a release
+that adds crates (see [new crates](#new-crates)).
 
 ```sh
 cargo reman change rs/reman-core:minor -m "…"      # change files while working, committed with the work
@@ -27,10 +40,14 @@ cargo reman check --base origin/main              # what the pull request's "Rel
    no change file ([Pull-request versioning](configuration.md#pull-request-versioning)). After another pull request
    raised the versions, the raise is stale: rebase onto `main`, drop the "Release" commit, run
    `cargo reman release prepare` again and force-push.
-3. **Merge.** The push to `main` that changes `.changes/release.toml` starts "Release", which runs in the environment
-   `release` and waits for the review of `ayecue`. It then builds reman, exchanges the job's OIDC token for a
-   crates.io token (`rust-lang/crates-io-auth-action`), uploads the crates crates.io lacks, and creates the tag
-   `v<version>` and the release "reman-cli <version>" with the job's `GITHUB_TOKEN` (`contents: write`). A push that
+3. **Merge.** The push to `main` that changes `.changes/release.toml` starts "Release". Its job "Binaries" builds
+   reman and the five workers on each target's own runner and lists the workers in a catalog there, since
+   `reman workers catalog` starts each worker to learn what it serves. The job "Publish" runs in the environment
+   `release` and waits for the review of `ayecue`. It builds reman and installs the workers of the commit, merges the
+   catalogs into `target/release-assets` with the reman binaries and writes `SHA256SUMS`, exchanges the job's OIDC
+   token for a crates.io token (`rust-lang/crates-io-auth-action`), uploads the crates crates.io lacks, creates the tag
+   `v<version>` and the release "reman-cli <version>" with the job's `GITHUB_TOKEN` (`contents: write`), and uploads
+   the assets `apps/reman-cli/reman.toml` names (`assets = ["target/release-assets/*"]`). A push that
    changes no version doesn't start it. A change that reaches `main` without `reman release prepare`, such as a push
    that bypasses branch protection, doesn't pass silently: "Release check" runs `cargo reman check` on every push to
    `main`, and "Release" before publishing; both fail until a pull request names the change and prepares its release
@@ -40,11 +57,12 @@ cargo reman check --base origin/main              # what the pull request's "Rel
 4. **By hand.** "Release" can also be dispatched on `main` (Actions, Release, Run workflow, or
    `gh workflow run release.yml -R ayecue/reman --ref main`). The input `dry-run`, checked by default, runs
    `cargo reman release publish --dry-run`: it lists the crates crates.io lacks with their `cargo publish` command,
-   then the tag and the release. `-f dry-run=false` publishes.
+   then the tag, the release and its assets. `-f dry-run=false` publishes.
 
 The workflow publishes the versions of the commit it runs on and refuses one whose versions differ from
 `.changes/release.toml`. A publish that stops part of the way runs again on the same commit (Re-run jobs): it skips
-the crates crates.io has, and creates the GitHub release of a tag that names HEAD without one. After a rate limit of
+the crates crates.io has, creates the GitHub release of a tag that names HEAD without one, and uploads the assets the
+release lacks. After a rate limit of
 crates.io, `release publish` waits for the time crates.io names and publishes the crates it lacks. The crates.io token
 expires 30 minutes after the exchange, so a release of several new crates, which crates.io limits to 1 per 10 minutes
 past a burst of 5, stops with an authentication error past that; running the workflow again publishes the crates that
@@ -52,6 +70,15 @@ remain absent.
 
 `cargo reman release publish --env-file .env` still publishes from a local checkout with tokens in `.env`
 ([`.env.example`](../.env.example)), as the first publish below did.
+
+## Workers of the same commit
+
+A core that changes a protocol can't talk to released workers, so reman's own repository always runs the workers
+built from the commit it is at, also after 1.0.0. `scripts/install-workers.sh` builds the five workers, lists them in a
+catalog of `file://` URLs in `target/workers`, and runs `reman workers update --catalog reman=…` and
+`reman workers install`. The `reman.lock` it writes names local paths, so Git ignores it in this repository; every
+other repository commits its lock. Run the script after a checkout and after changing a worker; CI's jobs and the
+release workflow run it before `cargo reman`.
 
 ## Branch protection
 
@@ -68,9 +95,9 @@ Merge commits, squash merges and rebase merges all work: each puts the raise of 
 
 ## Trusted publishing (one-time setup)
 
-1. **crates.io** (done): for each of the 19 crates, Settings, Trusted Publishing: the repository `ayecue/reman`, the
-   workflow `release.yml` and the environment `release`. A crate published for the first time has no settings yet:
-   it is published locally once, then configured.
+1. **crates.io**: for each published crate, Settings, Trusted Publishing: the repository `ayecue/reman`, the workflow
+   `release.yml` and the environment `release` (done for the crates of 0.2.0). A crate published for the first time
+   has no settings yet: see [new crates](#new-crates).
 2. **GitHub environment `release`**: the required reviewer `ayecue` (done) and a deployment rule for the branch
    `main` (to do: the rule allows only the tags `v*` so far, and GitHub refuses a run on `main` with it). The tag rule
    `v*` matches no run of this workflow and can be deleted: `release publish` creates the tag, the workflow never
@@ -80,6 +107,21 @@ Merge commits, squash merges and rebase merges all work: each puts the raise of 
 reman starts a release from a branch rather than a tag because `release publish` decides the tag: it creates the tag
 `v<version>` at HEAD, then the release. A tag pushed by hand at HEAD before the run gets its release; one that names a
 commit outside the history of HEAD stops the run.
+
+## New crates
+
+crates.io's trusted publishing only serves crates that exist, so a release that adds crates publishes with a token
+once. For 1.0.0 these are `reman-schema`, `reman-protocol-client`, `reman-protocol-provider`, `reman-http` and
+`reman-worker-manager`.
+
+1. Create a crates.io API token with the scope `publish-new` and `publish-update`, and store it as the secret
+   `CARGO_REGISTRY_TOKEN` of the environment `release` (Settings, Environments, `release`).
+2. Merge the release. While the secret exists, the job "Publish" skips the exchange of its identity
+   (`crates-io-auth-action`) and gives the secret to `cargo publish` through reman, as it does the exchanged token; the
+   workflow never prints it.
+3. Configure trusted publishing for each new crate (step 1 above).
+4. Delete the secret from the environment and revoke the token on crates.io. The next release exchanges the job's
+   identity again.
 
 ## First publish (local)
 
@@ -101,8 +143,8 @@ reman's steps:
 1. **Depend on the published typeport.** Done: the root `Cargo.toml` has no `[patch.crates-io]`, and `Cargo.lock`
    takes `duplex-core`, `duplex-driver-stream`, `typecast-binary`, `typecast-core` and `typedef-core` from crates.io.
    The `histories` and `bindings` lint tasks run the `typeport` command
-   (`cargo install typeport-cli --version 0.1.0 --locked`). Check at the commit to publish (`cargo reman check`,
-   `cargo reman lint`, `cargo reman test`, `cargo package --workspace --exclude reman-worker-test`).
+   (`cargo install typeport-cli --version 0.2.0 --locked`). Check at the commit to publish (`cargo reman check`,
+   `cargo reman lint`, `cargo reman test`, `cargo package --workspace --exclude reman-test-worker`).
 2. **Tokens.** `.env` (ignored by git) lists the variables of [`.env.example`](../.env.example); fill in:
    - `CARGO_REGISTRY_TOKEN`: a crates.io API token with the scopes `publish-new` and `publish-update`;
    - `GITHUB_TOKEN`: a fine-grained personal access token for `ayecue/reman` with Contents: read and write.

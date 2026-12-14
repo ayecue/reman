@@ -7,7 +7,8 @@ use anyhow::Result;
 use lock::PnpmLock;
 use reman_es_core::{DefaultTaskTable, FileTree, Package, PackageDiscovery};
 use reman_es_typescript::PackageJson;
-use reman_pm_core::{LockChange, LockFileHandler, PackageManager};
+use reman_pm_core::{LockChange, LockFileHandler, PackageManager, PublishPlan, PublishRequest};
+use reman_pm_npm::{NpmPublication, NpmRegistry};
 use workspace::PnpmWorkspace;
 
 pub struct Pnpm;
@@ -41,6 +42,22 @@ impl PackageManager for Pnpm {
         Some(self)
     }
 
+    fn registry(&self) -> Option<&str> {
+        Some(NpmRegistry::NAME)
+    }
+
+    fn publish_plan(&self, request: &PublishRequest<'_>) -> Result<PublishPlan> {
+        NpmPublication {
+            pack_program: "pnpm",
+            has_identity: std::env::var_os(NpmRegistry::IDENTITY_VARIABLE).is_some(),
+        }
+        .create_plan(request)
+    }
+
+    fn package_file_name(&self, package: &Package) -> Option<String> {
+        NpmPublication::name_file(package)
+    }
+
     fn task_defaults(&self) -> Result<DefaultTaskTable> {
         DefaultTaskTable::parse(include_str!("tasks.toml"))
     }
@@ -59,7 +76,7 @@ impl PackageDiscovery for Pnpm {
     }
 
     fn packages(&self, tree: &FileTree<'_>, workspace: &Path) -> Result<Vec<Package>> {
-        PnpmWorkspace::read(tree.root(), workspace)?.packages(tree)
+        PnpmWorkspace::read(tree.root(), workspace)?.find_packages(tree)
     }
 }
 

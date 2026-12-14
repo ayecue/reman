@@ -70,7 +70,6 @@ impl TaskTable {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct DefaultTaskTable {
-    /// Substitution for `{packages}` across all packages or one package.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub select: Option<Select>,
     /// Command template for running `{script}` in `{packages}`.

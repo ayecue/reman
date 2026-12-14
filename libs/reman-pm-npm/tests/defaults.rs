@@ -1,7 +1,7 @@
 use reman_core::tasks::Mode;
 use reman_es_core::Scope;
 
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 
 #[test]
 fn should_run_a_package_script_through_the_package_manager_of_the_workspace() {
@@ -18,7 +18,7 @@ fn should_run_a_package_script_through_the_package_manager_of_the_workspace() {
         ),
     ]
     .map(|(file, text, manifest)| {
-        let fixture = Fixture::new();
+        let fixture = RepositoryFixture::new();
 
         fixture
             .write_file(&format!("ts/{file}"), text)
@@ -29,7 +29,7 @@ fn should_run_a_package_script_through_the_package_manager_of_the_workspace() {
                 "{ \"name\": \"site\", \"version\": \"1.0.0\" }\n",
             );
 
-        Fixture::select_commands(
+        RepositoryFixture::select_commands(
             &fixture.repository(),
             Mode::Run,
             &["build"],
@@ -48,36 +48,31 @@ fn should_run_a_package_script_through_the_package_manager_of_the_workspace() {
 
 #[test]
 fn should_refuse_a_workspace_two_package_managers_detect() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_file("ts/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
         .write_file("ts/package-lock.json", "{}\n")
         .write_file("ts/reman.toml", "[workspace]\nlanguage = \"typescript\"\n");
 
-    let error = fixture
-        .reman()
-        .load(fixture.root())
-        .err()
-        .unwrap()
-        .to_string();
+    let error = fixture.reman().load().err().unwrap().to_string();
 
     assert_eq!(
         error,
-        "ts is a workspace of both pnpm and npm: set `package-manager` in [languages.typescript]"
+        "ts is a workspace of both npm and pnpm: set `package-manager` in [languages.typescript]"
     );
 }
 
 #[test]
 fn should_use_the_configured_package_manager() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_file(
             "reman.toml",
             &format!(
                 "{}[languages.typescript]\npackage-manager = \"npm\"\n",
-                Fixture::ROOT_FILE
+                RepositoryFixture::ROOT_FILE
             ),
         )
         .write_file("ts/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
@@ -93,7 +88,7 @@ fn should_use_the_configured_package_manager() {
     let repository = fixture.repository();
 
     assert_eq!(
-        Fixture::format_edges(&repository, Scope::Normal),
+        RepositoryFixture::format_edges(&repository, Scope::Normal),
         ["ts/site -> ts/core"]
     );
 }

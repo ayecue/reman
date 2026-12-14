@@ -4,7 +4,7 @@ use reman_core::check::Check;
 use reman_es_core::{Ecosystem, VersionChange};
 use reman_es_rust::Rust;
 
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 use crate::support::release::{
     WriteCounter, create_version_group_workspace, write_version_group_crate,
 };
@@ -18,19 +18,19 @@ const ALL_MINOR: &[(&str, &str)] = &[
 
 #[test]
 fn should_write_a_crate_s_own_version_into_its_manifest() {
-    let fixture = Fixture::create_diamond();
+    let fixture = RepositoryFixture::create_diamond();
 
     fixture.write_change_file("core", &[("core", "minor")], "Core.");
-    Fixture::apply(&fixture.repository());
+    RepositoryFixture::apply(&fixture.repository());
 
-    let manifest = fixture.read("rs/core/Cargo.toml");
+    let manifest = fixture.read_file("rs/core/Cargo.toml");
 
     assert!(manifest.contains("\nversion = \"0.2.0\"\n"), "{manifest}");
 }
 
 #[test]
 fn should_write_a_new_version_into_the_lock_file() {
-    let fixture = Fixture::create_diamond();
+    let fixture = RepositoryFixture::create_diamond();
 
     fixture.write_file(
         "rs/Cargo.lock",
@@ -39,9 +39,9 @@ fn should_write_a_new_version_into_the_lock_file() {
     fixture
         .commit()
         .write_change_file("core", &[("core", "minor")], "Core.");
-    Fixture::apply(&fixture.repository());
+    RepositoryFixture::apply(&fixture.repository());
 
-    let lock = fixture.read("rs/Cargo.lock");
+    let lock = fixture.read_file("rs/Cargo.lock");
 
     assert!(
         lock.contains("name = \"core\"\nversion = \"0.2.0\""),
@@ -54,10 +54,10 @@ fn should_write_an_inherited_version_once_into_the_workspace_package() {
     let fixture = create_version_group_workspace();
 
     fixture.write_change_file("all", ALL_MINOR, "All.");
-    Fixture::apply(&fixture.repository());
+    RepositoryFixture::apply(&fixture.repository());
 
-    let workspace = fixture.read("rs/Cargo.toml");
-    let lock = fixture.read("rs/Cargo.lock");
+    let workspace = fixture.read_file("rs/Cargo.toml");
+    let lock = fixture.read_file("rs/Cargo.lock");
 
     assert!(
         workspace.contains("[workspace.package]\nversion = \"0.2.0\"\n"),
@@ -65,7 +65,7 @@ fn should_write_an_inherited_version_once_into_the_workspace_package() {
     );
     assert!(
         fixture
-            .read("rs/core/Cargo.toml")
+            .read_file("rs/core/Cargo.toml")
             .contains("version.workspace = true"),
         "the crate keeps inheriting"
     );
@@ -77,9 +77,9 @@ fn should_keep_the_style_of_each_workspace_dependency_requirement() {
     let fixture = create_version_group_workspace();
 
     fixture.write_change_file("all", ALL_MINOR, "All.");
-    Fixture::apply(&fixture.repository());
+    RepositoryFixture::apply(&fixture.repository());
 
-    let workspace = fixture.read("rs/Cargo.toml");
+    let workspace = fixture.read_file("rs/Cargo.toml");
 
     for line in [
         "core = { path = \"core\", version = \"0.2.0\" }",
@@ -93,7 +93,7 @@ fn should_keep_the_style_of_each_workspace_dependency_requirement() {
 
 #[test]
 fn should_write_the_requirement_of_a_crate_s_path_dependency() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_cargo_workspace("rs")
@@ -106,9 +106,9 @@ fn should_write_the_requirement_of_a_crate_s_path_dependency() {
         .write_release_record()
         .commit()
         .write_change_file("core", &[("core", "minor")], "Core.");
-    Fixture::apply(&fixture.repository());
+    RepositoryFixture::apply(&fixture.repository());
 
-    let manifest = fixture.read("rs/app/Cargo.toml");
+    let manifest = fixture.read_file("rs/app/Cargo.toml");
 
     assert!(
         manifest.contains("core = { path = \"../core\", version = \"~0.2.0\" }"),
@@ -139,7 +139,10 @@ fn should_write_inheriting_and_own_versions_of_one_workspace() {
     let repository = fixture.repository();
 
     assert_eq!(
-        Fixture::format_versions(&repository, &Fixture::create_plan(&repository)),
+        RepositoryFixture::format_versions(
+            &repository,
+            &RepositoryFixture::create_plan(&repository)
+        ),
         [
             "rs/core 0.1.0 -> 0.2.0",
             "rs/left 0.1.0 -> 0.2.0",
@@ -149,15 +152,15 @@ fn should_write_inheriting_and_own_versions_of_one_workspace() {
         ]
     );
 
-    Fixture::apply(&repository);
+    RepositoryFixture::apply(&repository);
 
-    let tool = fixture.read("rs/tool/Cargo.toml");
+    let tool = fixture.read_file("rs/tool/Cargo.toml");
 
     assert!(tool.contains("\nversion = \"1.4.1\"\n"), "{tool}");
     assert!(tool.contains("version = \"0.2.0\" }"), "{tool}");
     assert!(
         fixture
-            .read("rs/Cargo.toml")
+            .read_file("rs/Cargo.toml")
             .contains("version = \"0.2.0\"\n\n[workspace.dependencies]")
     );
 }
@@ -176,7 +179,10 @@ fn should_raise_every_inheriting_crate_to_the_group_s_highest_level() {
     let repository = fixture.repository();
 
     assert_eq!(
-        Fixture::format_versions(&repository, &Fixture::create_plan(&repository)),
+        RepositoryFixture::format_versions(
+            &repository,
+            &RepositoryFixture::create_plan(&repository)
+        ),
         [
             "rs/core 0.1.0 -> 0.2.0",
             "rs/extra 0.1.0 -> 0.2.0",
@@ -190,19 +196,19 @@ fn should_raise_every_inheriting_crate_to_the_group_s_highest_level() {
         Vec::<String>::new()
     );
 
-    Fixture::apply(&repository);
+    RepositoryFixture::apply(&repository);
 
     assert!(
         fixture
-            .read("rs/Cargo.toml")
+            .read_file("rs/Cargo.toml")
             .contains("[workspace.package]\nversion = \"0.2.0\"\n")
     );
     assert!(
         fixture
-            .read("rs/extra/CHANGELOG.md")
+            .read_file("rs/extra/CHANGELOG.md")
             .contains("- core, left: Core."),
         "{}",
-        fixture.read("rs/extra/CHANGELOG.md")
+        fixture.read_file("rs/extra/CHANGELOG.md")
     );
 }
 
@@ -215,7 +221,10 @@ fn should_not_release_a_group_named_none() {
     let repository = fixture.repository();
 
     assert_eq!(
-        Fixture::format_versions(&repository, &Fixture::create_plan(&repository)),
+        RepositoryFixture::format_versions(
+            &repository,
+            &RepositoryFixture::create_plan(&repository)
+        ),
         Vec::<String>::new()
     );
 }
@@ -280,7 +289,7 @@ fn should_check_the_group_raise_of_a_pull_request() {
         ]
     );
 
-    Fixture::apply(&fixture.repository());
+    RepositoryFixture::apply(&fixture.repository());
     fixture.commit();
 
     assert_eq!(
@@ -291,7 +300,7 @@ fn should_check_the_group_raise_of_a_pull_request() {
     );
     assert!(
         fixture
-            .read("rs/Cargo.lock")
+            .read_file("rs/Cargo.lock")
             .contains("name = \"tests\"\nversion = \"0.2.0\"")
     );
 }

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use reman_es_core::{FileTree, GlobMatcher, Package, PathExt};
-use reman_es_rust::{CargoManifest, Environment};
+use reman_es_rust::{CargoEnvironment, CargoManifest};
 use toml::{Table, Value};
 
 pub struct CargoWorkspace {
@@ -27,7 +27,7 @@ impl CargoWorkspace {
         })
     }
 
-    pub fn packages(&self, tree: &FileTree<'_>) -> Result<Vec<Package>> {
+    pub fn find_packages(&self, tree: &FileTree<'_>) -> Result<Vec<Package>> {
         let root = tree.root();
         let version = self
             .table
@@ -40,7 +40,7 @@ impl CargoWorkspace {
             .and_then(Value::as_table)
             .cloned()
             .unwrap_or_default();
-        let environment = Environment::load(root)?;
+        let environment = CargoEnvironment::load(root)?;
         let mut packages = Vec::new();
 
         for member in self.members(tree)? {
@@ -60,7 +60,7 @@ impl CargoWorkspace {
                     )
                 }),
                 dependencies: manifest.dependencies(&self.folder, &dependencies),
-                references: environment.sources_of(tree, &member)?,
+                references: environment.find_source_references(tree, &member)?,
                 is_private: manifest.is_private(),
                 binary: manifest.has_binary(root),
                 library: manifest.has_library(root),

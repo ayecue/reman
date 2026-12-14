@@ -1,0 +1,137 @@
+use core 1.0;
+use reman;
+
+/// Hosts: the hosted repository of a remote, tags, releases and release assets. reman starts the worker over its
+/// standard input and output and stops it when the run ends. A worker never sees a token: reman sends the requests
+/// that need one, and sends them without a token when it has none.
+protocol RemanHost = "reman-host" {
+    // Release notes are sent in one message; assets are uploaded from their files.
+    limit 64MiB;
+
+    flavour stdio {
+        max_message = 64MiB;
+    }
+
+    /// The worker.
+    provider Worker {
+        /// The hosted repository a remote URL names, such as `owner/name`, or null.
+        message FindRepository {
+            host: string,
+            remote_url: string,
+        } -> Result<FindRepositoryResponse, Failure> timeout 30s
+        message ReadReleases {
+            host: string,
+            repository: string,
+            tags: list<string>,
+        } -> Result<Stream<ReadReleasesProgress>, Failure> timeout 90s
+        /// Creates each release's tag at its commit.
+        message CreateTags {
+            host: string,
+            repository: string,
+            releases: list<Release>,
+        } -> Result<Stream<CreateTagsProgress>, Failure> timeout 90s
+        /// Creates releases of existing tags.
+        message CreateReleases {
+            host: string,
+            repository: string,
+            releases: list<Release>,
+        } -> Result<Stream<CreateReleasesProgress>, Failure> timeout 90s
+        /// Uploads assets to the release of the tag; an asset of the same name fails.
+        message UploadAssets {
+            host: string,
+            repository: string,
+            tag: string,
+            assets: list<Asset>,
+        } -> Result<Stream<UploadAssetsProgress>, Failure> timeout 11m
+    }
+
+    /// reman, which sends a worker's requests that need a token.
+    client Reman {
+        message SendRequest {
+            request: HttpRequest,
+        } -> Stream(_, RequestOutcome)<RequestWait> timeout 11m
+    }
+}
+
+struct FindRepositoryResponse {
+    repository: string?,
+}
+
+/// One `Release` per tag, in the order of the request, and the waits of its requests.
+union ReadReleasesProgress {
+    Release {
+        state: ReleaseState,
+    },
+    /// One of the worker's requests waits before reman or the worker sends it again, until the time in milliseconds
+    /// since the Unix epoch; repeated at least every 30 seconds of the wait.
+    Waiting {
+        until: u64,
+        reason: string,
+    },
+}
+
+/// One `Tag` per release once its tag exists, in the order of the request, and the waits of its requests.
+union CreateTagsProgress {
+    Tag {
+        tag: string,
+    },
+    /// One of the worker's requests waits before reman or the worker sends it again, until the time in milliseconds
+    /// since the Unix epoch; repeated at least every 30 seconds of the wait.
+    Waiting {
+        until: u64,
+        reason: string,
+    },
+}
+
+/// One `Release` per release once it exists, in the order of the request, and the waits of its requests.
+union CreateReleasesProgress {
+    Release {
+        tag: string,
+    },
+    /// One of the worker's requests waits before reman or the worker sends it again, until the time in milliseconds
+    /// since the Unix epoch; repeated at least every 30 seconds of the wait.
+    Waiting {
+        until: u64,
+        reason: string,
+    },
+}
+
+/// One `Asset` per asset once it is uploaded, in the order of the request, and the waits of its requests.
+union UploadAssetsProgress {
+    Asset {
+        name: string,
+    },
+    /// One of the worker's requests waits before reman or the worker sends it again, until the time in milliseconds
+    /// since the Unix epoch; repeated at least every 30 seconds of the wait.
+    Waiting {
+        until: u64,
+        reason: string,
+    },
+}
+
+/// reman waits before it sends the request again; repeated at least every 30 seconds of the wait.
+struct RequestWait {
+    /// Milliseconds since the Unix epoch.
+    until: u64,
+    reason: string,
+}
+
+/// The response, or why reman sent none: a refused credential or origin, or a failed connection.
+union RequestOutcome {
+    Response {
+        response: HttpResponse,
+    },
+    Failed {
+        reason: string,
+    },
+}
+
+union Failure {
+    Error {
+        message: string,
+    },
+    /// The worker serves no host of this name; for a request, the credential names none.
+    Unknown {
+        name: string,
+    },
+}

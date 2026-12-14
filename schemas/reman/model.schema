@@ -1,0 +1,289 @@
+// The data of reman's worker protocols. Paths are relative to the repository root, with `/` between folders, unless
+// their documentation says otherwise.
+
+/// An ecosystem a worker serves.
+struct EcosystemDescription {
+    name: string,
+    /// The prefix of the ecosystem's project ids, such as `rs` in `rs/reman-core`.
+    prefix: string,
+    version_source: VersionSource,
+    /// Whether the ecosystem finds its own workspaces and packages, without a package manager.
+    discovery: bool,
+    /// Default tasks in the format of `reman.toml`.
+    task_defaults: string,
+}
+
+enum VersionSource {
+    Manifest,
+    History,
+}
+
+/// A package manager a worker serves.
+struct PackageManagerDescription {
+    name: string,
+    ecosystem: string,
+    /// Build-output folders, which package discovery skips.
+    build_folders: list<string>,
+    lock_files: bool,
+    /// The registry it publishes to unless `[languages.<name>] registry` names another; null when it publishes nowhere.
+    registry: string?,
+    /// Default tasks in the format of `reman.toml`.
+    task_defaults: string,
+}
+
+/// A registry a worker serves.
+struct RegistryDescription {
+    name: string,
+    /// Environment variables that can supply its token, in the order reman reads them.
+    token_variables: list<string>,
+    /// The origins reman sends its token to, such as `https://crates.io`.
+    token_origins: list<string>,
+    /// The value of `Authorization` with the token for `{token}`, such as `Bearer {token}`.
+    authorization: string,
+    /// Environment variables whose presence lets the upload commands authenticate without a token, through an
+    /// identity the CI provides, such as `ACTIONS_ID_TOKEN_REQUEST_URL` for npm's trusted publishing.
+    identity_variables: list<string>,
+}
+
+/// A host a worker serves. `[repository]` names the hosted repository under the host's name, such as
+/// `github = "owner/name"`.
+struct HostDescription {
+    name: string,
+    /// Environment variables that can supply its token, in the order reman reads them.
+    token_variables: list<string>,
+    /// The origins reman sends its token to, such as `https://api.github.com`.
+    token_origins: list<string>,
+    /// The value of `Authorization` with the token for `{token}`, such as `Bearer {token}`.
+    authorization: string,
+}
+
+/// The keys of `[languages.<name>]` that reman doesn't read itself, in the format of `reman.toml`.
+struct Options {
+    text: string,
+}
+
+struct Workspace {
+    path: string,
+    packages: list<Package>,
+}
+
+struct Package {
+    name: string,
+    path: string,
+    version?: string,
+    /// Names the field that stores the version this package shares with the other packages of the group, such as a
+    /// Cargo workspace's `[workspace.package] version`; a release gives the group's packages one version.
+    version_group?: string,
+    dependencies: list<Dependency>,
+    references: list<Reference>,
+    is_private: bool,
+    binary: bool,
+    library: bool,
+}
+
+struct Dependency {
+    target: Target,
+    scope: Scope,
+}
+
+union Target {
+    Path {
+        path: string,
+    },
+    Name {
+        name: string,
+    },
+}
+
+enum Scope {
+    Normal,
+    Dev,
+}
+
+struct Reference {
+    path: string,
+    scope: Scope,
+    /// The file containing this reference.
+    source: string,
+}
+
+struct VersionState {
+    /// Whether the newest version can still change, so that a release locks it.
+    open: bool,
+    /// Names of packages imported by this package's definition.
+    imports: list<string>,
+}
+
+struct VersionChange {
+    package: Package,
+    previous: string,
+    version: string,
+    /// The workspaces of the package's ecosystem.
+    workspaces: list<string>,
+}
+
+struct FileWrite {
+    path: string,
+    text: string,
+}
+
+/// A lock file's text at the base of a comparison and in the working tree.
+struct LockComparison {
+    path: string,
+    before: string,
+    after: string,
+}
+
+union LockChange {
+    Folder {
+        path: string,
+    },
+    Package {
+        name: string,
+    },
+}
+
+struct RegistryPackage {
+    name: string,
+    version: string,
+}
+
+/// Registry packages to update in a lock file, and how many levels of their dependents to update with them.
+struct LockUpdate {
+    lock: string,
+    packages: list<RegistryPackage>,
+    depth: u32,
+}
+
+/// A program reman runs without a shell.
+struct Command {
+    program: string,
+    arguments: list<Argument>,
+    /// Set for this command, over reman's environment.
+    environment: list<EnvironmentVariable>,
+    /// The folder the command runs in.
+    folder: string,
+}
+
+union Argument {
+    Text(string),
+    /// The value of this environment variable, which reman inserts when it runs the command and logs by name.
+    Variable(string),
+}
+
+struct EnvironmentVariable {
+    name: string,
+    value: string,
+}
+
+struct PublishPackage {
+    package: Package,
+    /// The absolute path of a package file to upload instead of packing the package from its sources.
+    file?: string,
+}
+
+struct PublishPlan {
+    /// Absolute paths of files and folders reman removes before the first upload of a real run.
+    removals: list<string>,
+    /// Files reman writes before the commands of a real run, at absolute paths in the output folder, such as a
+    /// configuration that reads the token from the environment. reman sets each of the registry's token variables
+    /// to its token for the commands.
+    files: list<FileWrite>,
+    /// Run in order; reman looks the packages up again after a failed step.
+    steps: list<PublishStep>,
+}
+
+/// Commands that upload the named packages.
+struct PublishStep {
+    packages: list<string>,
+    commands: list<Command>,
+}
+
+/// What an upload's error output says.
+union UploadFailure {
+    /// The registry accepts uploads again at this time, in seconds since the Unix epoch.
+    RateLimit {
+        retry_time: i64,
+    },
+    /// The registry has the version already.
+    Duplicate,
+    Other,
+}
+
+/// A version control checkout. `workdir` is absolute, in the platform's form.
+struct Checkout {
+    workdir: string,
+    /// Null before the first commit.
+    head: string?,
+    /// Paths with uncommitted changes, untracked files included.
+    status: list<string>,
+    /// The URL of the remote `origin`.
+    remote_url: string?,
+}
+
+struct CommitPair {
+    ancestor: string,
+    descendant: string,
+}
+
+/// Consecutive first-parent commits in which a file has one text, from `newest` back to `oldest`.
+struct FileSpan {
+    newest: string,
+    oldest: string,
+    /// Null where the file is absent.
+    text: string?,
+}
+
+struct Release {
+    tag: string,
+    commit: string,
+    title: string,
+    notes: string,
+    draft: bool,
+    latest: bool,
+}
+
+struct ReleaseState {
+    has_tag: bool,
+    has_release: bool,
+    /// The names of the release's assets.
+    assets: list<string>,
+}
+
+struct Asset {
+    name: string,
+    /// Absolute, in the platform's form.
+    path: string,
+}
+
+/// A request reman sends for a worker, with the token of a registry or host the worker serves when reman has one. The
+/// worker never sees the token: reman sets `Authorization` itself, only for an origin the registry or host declares.
+struct HttpRequest {
+    method: string,
+    url: string,
+    /// Without `Authorization`.
+    headers: list<HttpHeader>,
+    body: HttpBody,
+    /// The name of the registry or host whose token reman applies.
+    credential: string,
+}
+
+struct HttpHeader {
+    name: string,
+    value: string,
+}
+
+union HttpBody {
+    Empty,
+    Bytes(bytes),
+    /// A file reman streams from disk; absolute, in the platform's form.
+    File {
+        path: string,
+    },
+}
+
+struct HttpResponse {
+    status: u16,
+    headers: list<HttpHeader>,
+    body: bytes,
+}

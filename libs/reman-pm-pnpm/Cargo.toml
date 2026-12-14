@@ -1,11 +1,12 @@
 [package]
 name = "reman-pm-pnpm"
-description = "pnpm: workspaces, pnpm-lock.yaml and package scripts"
+description = "pnpm: workspaces, pnpm-lock.yaml, package scripts, and uploads to npm's registry"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
+publish = false
 include.workspace = true
 autotests = false
 
@@ -16,6 +17,7 @@ doctest = false
 reman-es-core.workspace = true
 reman-es-typescript.workspace = true
 reman-pm-core.workspace = true
+reman-pm-npm.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_yaml_ng.workspace = true

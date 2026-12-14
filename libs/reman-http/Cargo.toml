@@ -1,0 +1,29 @@
+[package]
+name = "reman-http"
+description = "HTTPS for reman and its workers, and the requests reman sends with a token for a worker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+anyhow.workspace = true
+jiff.workspace = true
+rustls.workspace = true
+ureq.workspace = true
+
+[dev-dependencies]
+reman-test-support = { path = "../reman-test-support" }
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[lints]
+workspace = true

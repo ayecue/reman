@@ -1,7 +1,7 @@
 use reman_core::check::Check;
-use reman_vcs_core::CommitId;
+use reman_core::checkout::CommitId;
 
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 use crate::support::pull_request::{check, create_pull_request_diamond};
 
 #[test]
@@ -38,7 +38,7 @@ fn should_accept_a_pull_request_that_prepared_its_release() {
     fixture
         .write_file("rs/core/src/lib.rs", "pub fn change() {}\n")
         .write_change_file("change", &[("core", "patch")], "Change.");
-    Fixture::apply(&fixture.repository());
+    RepositoryFixture::apply(&fixture.repository());
     fixture.commit();
 
     assert_eq!(check(&fixture, &base), Vec::<String>::new());
@@ -52,7 +52,7 @@ fn should_report_a_raise_that_another_merged_pull_request_made_stale() {
     fixture
         .write_file("rs/core/src/a.rs", "")
         .write_change_file("a", &[("core", "patch")], "A.");
-    Fixture::apply(&fixture.repository());
+    RepositoryFixture::apply(&fixture.repository());
     fixture.commit();
 
     let main_head = fixture.head();
@@ -80,13 +80,13 @@ fn should_report_a_raise_that_another_merged_pull_request_made_stale() {
 
     std::fs::remove_file(fixture.root().join(".changes/2026-02-02/b.md")).unwrap();
     fixture.write_change_file("b", &[("core", "patch")], "B.");
-    Fixture::apply(&fixture.repository());
+    RepositoryFixture::apply(&fixture.repository());
     fixture.commit();
 
     assert_eq!(check(&fixture, &main_head), Vec::<String>::new());
     assert!(
         fixture
-            .read("rs/core/Cargo.toml")
+            .read_file("rs/core/Cargo.toml")
             .contains("version = \"0.1.2\"")
     );
 }
@@ -149,7 +149,7 @@ fn should_report_a_raised_dependent_whose_own_files_changed_without_a_change() {
         .write_file("rs/core/src/lib.rs", "pub fn change() {}\n")
         .write_file("rs/left/src/lib.rs", "pub fn change() {}\n")
         .write_change_file("change", &[("core", "patch")], "Change.");
-    Fixture::apply(&fixture.repository());
+    RepositoryFixture::apply(&fixture.repository());
     fixture.commit();
 
     assert_eq!(
@@ -168,7 +168,7 @@ fn should_report_a_raise_without_its_changelog_section() {
     fixture
         .write_file("rs/core/src/lib.rs", "pub fn change() {}\n")
         .write_change_file("change", &[("core", "patch")], "Change.");
-    Fixture::apply(&fixture.repository());
+    RepositoryFixture::apply(&fixture.repository());
     fixture
         .write_file("rs/core/CHANGELOG.md", "# core\n")
         .commit();

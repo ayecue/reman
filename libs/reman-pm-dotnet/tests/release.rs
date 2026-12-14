@@ -1,8 +1,8 @@
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 
 #[test]
 fn should_replace_every_version_element_of_a_dotnet_package_keeping_its_layout() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_file("dotnet/Directory.Build.props", "<Project />\n")
@@ -15,9 +15,9 @@ fn should_replace_every_version_element_of_a_dotnet_package_keeping_its_layout()
         .write_release_record()
         .commit()
         .write_change_file("hook", &[("Hook", "patch")], "Hook.");
-    Fixture::apply(&fixture.repository());
+    RepositoryFixture::apply(&fixture.repository());
 
-    let project = fixture.read("dotnet/hook/src/Hook.csproj");
+    let project = fixture.read_file("dotnet/hook/src/Hook.csproj");
 
     assert_eq!(
         project,

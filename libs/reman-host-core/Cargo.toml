@@ -1,6 +1,6 @@
 [package]
 name = "reman-host-core"
-description = "The trait of a host publishing releases, and a host in memory for tests"
+description = "Release-hosting traits and an in-memory implementation for tests"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,6 +13,7 @@ autotests = false
 doctest = false
 
 [dependencies]
+reman-http.workspace = true
 anyhow.workspace = true
 
 [lints]

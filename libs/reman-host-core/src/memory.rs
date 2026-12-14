@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
+use reman_http::{AuthorizedClient, HttpRequest, Origin};
 
 use super::{Host, Release, RemoteRepository};
 
@@ -14,7 +16,10 @@ pub struct MemoryHost {
 struct MemoryHostState {
     tags: BTreeSet<String>,
     releases: Vec<MemoryRelease>,
-    tokens: Vec<Option<String>>,
+    /// Each connection sends `GET` to it through reman.
+    probe_url: Option<String>,
+    probe_origin: Option<String>,
+    probe_statuses: Vec<u16>,
     has_release_failure: bool,
 }
 
@@ -27,6 +32,8 @@ pub struct MemoryRelease {
     pub notes: String,
     pub draft: bool,
     pub latest: bool,
+    /// Names and texts.
+    pub assets: Vec<(String, String)>,
 }
 
 struct MemoryRemoteRepository {
@@ -38,8 +45,18 @@ impl MemoryHost {
     pub const NAME: &str = "memory";
     pub const TOKEN_VARIABLE: &str = "REMAN_MEMORY_TOKEN";
 
-    pub fn tokens(&self) -> Vec<Option<String>> {
-        self.lock().tokens.clone()
+    pub fn set_probe_url(&self, url: &str) -> Result<()> {
+        let origin = Origin::parse(url)?;
+        let mut state = self.lock();
+
+        state.probe_url = Some(url.to_owned());
+        state.probe_origin = Some(origin.as_str().to_owned());
+
+        Ok(())
+    }
+
+    pub fn probe_statuses(&self) -> Vec<u16> {
+        self.lock().probe_statuses.clone()
     }
 
     pub fn add_tag(&self, tag: &str) {
@@ -76,8 +93,26 @@ impl Host for MemoryHost {
         &[Self::TOKEN_VARIABLE]
     }
 
-    fn connect(&self, repository: &str, token: Option<&str>) -> Result<Box<dyn RemoteRepository>> {
-        self.lock().tokens.push(token.map(str::to_owned));
+    fn token_origins(&self) -> Vec<String> {
+        self.lock().probe_origin.iter().cloned().collect()
+    }
+
+    fn authorization(&self) -> &str {
+        "Bearer {token}"
+    }
+
+    fn connect(
+        &self,
+        repository: &str,
+        client: Arc<dyn AuthorizedClient>,
+    ) -> Result<Box<dyn RemoteRepository>> {
+        let probe_url = self.lock().probe_url.clone();
+
+        if let Some(url) = probe_url {
+            let response = client.send(HttpRequest::new("GET", &url))?;
+
+            self.lock().probe_statuses.push(response.status);
+        }
 
         Ok(Box::new(MemoryRemoteRepository {
             host: self.clone(),
@@ -129,7 +164,42 @@ impl RemoteRepository for MemoryRemoteRepository {
             notes: release.notes.to_owned(),
             draft: release.draft,
             latest: release.latest,
+            assets: Vec::new(),
         });
+
+        Ok(())
+    }
+
+    fn release_assets(&self, tag: &str) -> Result<Vec<String>> {
+        let state = self.host.lock();
+        let release = state
+            .releases
+            .iter()
+            .find(|release| release.tag == tag)
+            .with_context(|| format!("no release of {tag}"))?;
+
+        Ok(release
+            .assets
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect())
+    }
+
+    fn upload_asset(&self, tag: &str, name: &str, path: &Path) -> Result<()> {
+        let text =
+            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        let mut state = self.host.lock();
+        let release = state
+            .releases
+            .iter_mut()
+            .find(|release| release.tag == tag)
+            .with_context(|| format!("no release of {tag}"))?;
+
+        if release.assets.iter().any(|(asset, _)| asset == name) {
+            bail!("the release of {tag} has the asset {name}");
+        }
+
+        release.assets.push((name.to_owned(), text));
 
         Ok(())
     }

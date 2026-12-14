@@ -1,13 +1,19 @@
 mod lock;
+mod publication;
+mod registry;
 mod workspace;
 
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use lock::PackageLock;
+pub use publication::NpmPublication;
+pub use registry::NpmRegistry;
 use reman_es_core::{DefaultTaskTable, FileTree, Package, PackageDiscovery};
 use reman_es_typescript::PackageJson;
-use reman_pm_core::{LockChange, LockFileHandler, PackageManager, RegistryPackage};
+use reman_pm_core::{
+    LockChange, LockFileHandler, PackageManager, PublishPlan, PublishRequest, RegistryPackage,
+};
 use workspace::NpmWorkspace;
 
 pub struct Npm;
@@ -37,6 +43,22 @@ impl PackageManager for Npm {
         Some(self)
     }
 
+    fn registry(&self) -> Option<&str> {
+        Some(NpmRegistry::NAME)
+    }
+
+    fn publish_plan(&self, request: &PublishRequest<'_>) -> Result<PublishPlan> {
+        NpmPublication {
+            pack_program: "npm",
+            has_identity: std::env::var_os(NpmRegistry::IDENTITY_VARIABLE).is_some(),
+        }
+        .create_plan(request)
+    }
+
+    fn package_file_name(&self, package: &Package) -> Option<String> {
+        NpmPublication::name_file(package)
+    }
+
     fn task_defaults(&self) -> Result<DefaultTaskTable> {
         DefaultTaskTable::parse(include_str!("tasks.toml"))
     }
@@ -64,7 +86,7 @@ impl PackageDiscovery for Npm {
     }
 
     fn packages(&self, tree: &FileTree<'_>, workspace: &Path) -> Result<Vec<Package>> {
-        NpmWorkspace::read(tree.root(), workspace)?.packages(tree)
+        NpmWorkspace::read(tree.root(), workspace)?.find_packages(tree)
     }
 }
 

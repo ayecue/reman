@@ -1,6 +1,6 @@
 use reman_core::check::Check;
 
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 use crate::support::release::{apply, create_diamond};
 
 #[test]
@@ -56,7 +56,7 @@ fn should_accept_a_change_matching_skip() {
 
 #[test]
 fn should_report_a_shipped_package_without_a_project() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_cargo_workspace("rs")

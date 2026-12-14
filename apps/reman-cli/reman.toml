@@ -2,3 +2,4 @@
 kind = "app"
 tag = "v{version}"
 latest = true
+assets = ["target/release-assets/*"]

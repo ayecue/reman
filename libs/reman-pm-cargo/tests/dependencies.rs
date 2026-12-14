@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use reman_core::dependencies::DependencyVersionTable;
+use reman_core::dependencies::DependencyVersionSet;
 
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 use crate::support::dependencies::{create_lock_text, create_two_workspaces};
 
 #[test]
@@ -13,7 +13,7 @@ fn should_report_a_package_two_lock_files_resolve_to_compatible_versions() {
         &create_lock_text(&[("serde", "1.0.2", &[]), ("rand", "0.9.0", &[])]),
     );
 
-    let versions = DependencyVersionTable::read(&fixture.repository()).unwrap();
+    let versions = DependencyVersionSet::read(&fixture.repository()).unwrap();
 
     let drifts: Vec<String> = versions
         .drifts()
@@ -35,31 +35,27 @@ fn should_move_the_older_version_and_with_depth_its_dependents() {
         &create_lock_text(&[("serde", "1.0.2", &[])]),
     );
     let repository = fixture.repository();
-    let versions = DependencyVersionTable::read(&repository).unwrap();
+    let versions = DependencyVersionSet::read(&repository).unwrap();
     let deeper = BTreeMap::from([(PathBuf::from("a/Cargo.lock"), 1)]);
 
-    let updates = versions
-        .create_updates(&repository.root, &[], &BTreeMap::new())
-        .unwrap();
-    let dependents = versions
-        .create_updates(&repository.root, &[], &deeper)
-        .unwrap();
+    let updates = versions.create_updates(&[], &BTreeMap::new()).unwrap();
+    let dependents = versions.create_updates(&[], &deeper).unwrap();
 
     assert_eq!(updates.len(), 1);
     assert_eq!(updates[0].workspace, PathBuf::from("a"));
     assert_eq!(
-        updates[0].arguments.join(" "),
+        updates[0].command.format(),
         "cargo update --package serde@1.0.1"
     );
     assert_eq!(
-        dependents[0].arguments.join(" "),
+        dependents[0].command.format(),
         "cargo update --package serde@1.0.1 --package serde_json@1.0.0"
     );
 }
 
 #[test]
 fn should_ignore_path_packages_and_other_registries_versions_of_one_lock_file() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_cargo_workspace("a")
@@ -70,7 +66,7 @@ fn should_ignore_path_packages_and_other_registries_versions_of_one_lock_file() 
         )
         .commit();
 
-    let versions = DependencyVersionTable::read(&fixture.repository()).unwrap();
+    let versions = DependencyVersionSet::read(&fixture.repository()).unwrap();
 
     assert!(versions.drifts().is_empty());
 }

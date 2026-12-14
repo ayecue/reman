@@ -1,7 +1,7 @@
 use reman_core::repository::Repository;
 use reman_core::tasks::{Mode, Step};
 
-use super::Fixture;
+use super::RepositoryFixture;
 
 const ROOT_TASKS: &str = r#"
 [tasks.names]
@@ -45,8 +45,8 @@ enabled = false
 enabled = false
 "#;
 
-pub fn create_workspace() -> Fixture {
-    let fixture = Fixture::new();
+pub fn create_workspace() -> RepositoryFixture {
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_file("reman.toml", &format!("{}{ROOT_TASKS}", super::ROOT_FILE))
@@ -62,8 +62,8 @@ pub fn create_workspace() -> Fixture {
 }
 
 /// Workspace `a` needs `c`, and `b` and `c` need each other; `a` sorts first by path.
-pub fn create_cyclic_workspaces() -> Fixture {
-    let fixture = Fixture::new();
+pub fn create_cyclic_workspaces() -> RepositoryFixture {
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_file("reman.toml", &format!("{}{ROOT_TASKS}", super::ROOT_FILE))
@@ -92,7 +92,7 @@ pub fn create_cyclic_workspaces() -> Fixture {
 }
 
 pub fn create_step(label: &str, command: &str) -> Step {
-    Fixture::create_step(label, command)
+    RepositoryFixture::create_step(label, command)
 }
 
 pub fn select_commands(
@@ -101,5 +101,5 @@ pub fn select_commands(
     suites: &[&str],
     changes: Option<&[&str]>,
 ) -> Vec<String> {
-    Fixture::select_commands(repository, mode, suites, changes)
+    RepositoryFixture::select_commands(repository, mode, suites, changes)
 }

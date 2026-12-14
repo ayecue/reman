@@ -8,25 +8,28 @@ output is excluded. Unknown configuration keys are errors. reman's own
 
 | Table | Location and purpose |
 |---|---|
-| `[repository]` | Root only, once. Names the hosted repository under its host's name, such as `github = "owner/name"`, and sets the release `tag` template (default `{name}/v{version}`), the `changes` folder (default `.changes`). `{name}` and `{version}` are substituted in tags. |
+| `[catalogs]` | Root only. Names and URLs of the [catalogs](distribution.md) whose workers `reman workers update` locks, such as `reman = "https://github.com/ayecue/reman/releases/latest/download/reman-catalog.json"`. Without it, reman's own catalog. |
+| `[repository]` | Root only, once. `vcs` names the version control (`"git"`), `host` the host (`"github"`; without it, the host whose worker recognizes the remote `origin`, which also names the hosted repository). It sets the release `tag` template (default `{name}/v{version}`), the `changes` folder (default `.changes`) and `versioning` (`"release"` or `"pull-request"`). `{name}` and `{version}` are substituted in tags. |
 | `[repository.project]` | Root defaults for every project's `changelog` and `skip`. |
-| `[languages.<language>]` | Root settings of a language: `publish = true` to upload its released packages to the package manager's registry in `release publish`, package `select` strings, `[tasks]` over the ones the ecosystem and package manager bring, and `package-manager` when the files of a workspace don't decide it. Other keys are the ecosystem's own: for a language versioned by its history (such as typeport's duplex and schema), `lock` is the command `release prepare` runs to lock released versions; `{folders}` expands to the folders it locks. |
-| `[workspace]` | Declares the `language`, the name or prefix of a registered ecosystem, such as `"rust"`, `"typescript"` or `"dotnet"`, or one a plugin serves. `prefix` replaces the language prefix in package IDs to distinguish identical package names across workspaces of that language. `development = true` forbids projects in a fixture/test-only workspace. The root file can declare a workspace too, for a Cargo workspace at the repository root; its `[tasks]` stay the repository's, and `[languages.<language>.tasks]` add tasks to the workspace. |
+| `[languages.<language>]` | Root settings of a language: `publish = true` to upload its released packages in `release publish`, `package-manager` when the files of a workspace don't decide it, `registry` when its packages go elsewhere than the package manager's default registry, package `select` strings, and `[tasks]` over the ones the ecosystem and package manager bring. Other keys are the ecosystem's own: for a language versioned by its history (such as typeport's duplex and schema), `lock` is the command `release prepare` runs to lock released versions; `{folders}` expands to the folders it locks. |
+| `[version-groups.<name>]` | Root only. `projects` are globs over project IDs, such as `["rs/*", "ts/@scope/*", "dotnet/Scope.*"]`, whose projects release at one version: see [version groups](ecosystems.md#version-groups). |
+| `[workspace]` | Declares the `language`, the name or prefix of an ecosystem a worker serves, such as `"rust"`, `"typescript"` or `"dotnet"`. `prefix` replaces the language prefix in package IDs to distinguish identical package names across workspaces of that language. `development = true` forbids projects in a fixture/test-only workspace. The root file can declare a workspace too, for a Cargo workspace at the repository root; its `[tasks]` stay the repository's, and `[languages.<language>.tasks]` add tasks to the workspace. |
+| `[[workspace]]` | Instead of `[workspace]`: the workspaces of several languages in one folder, such as a Cargo, a pnpm and a .NET workspace at the root, one table each. A file declaring several has no `[tasks]` of its own unless it declares a `[project]`. |
 | `[workspace.project]` | Overrides project defaults for that workspace. |
 | `[project]` | Not in the root file. Marks a discovered package as versioned. `kind` is required: `app` for a program, `site` for a page deployed from main, or `library` for code or definitions. |
 | `[tasks]` | Tasks of the file's most specific role: repository, workspace, or project. A file can declare both a workspace and its own package. |
-| `[plugins.<name>]` | Root only: a worker program. `path` is the program, relative to the root, and `build` a command run once at the root before the program starts; or `source` is the URL of a released `reman-plugin.json`, whose binary `reman.lock` pins and `reman plugins install` downloads. `ecosystems` and `package-managers` name what it serves. See [workers.md](workers.md) and [distribution.md](distribution.md). |
 
 Project settings:
 
 | Key | Meaning |
 |---|---|
-| `release` | Apps are tagged and released on GitHub by default; `false` disables that. Sites and libraries are never GitHub releases. |
-| `latest` | Marks the one released app whose GitHub release becomes the repository's latest. |
+| `release` | Apps are tagged and released on the host by default; `false` disables that. Sites and libraries are never host releases. |
+| `latest` | Marks the one released app whose release becomes the repository's latest on the host. |
 | `tag` | Overrides the repository tag template for a released app. |
 | `uses` | IDs or unique names of projects this project ships or builds when manifests do not express the dependency. |
 | `changelog` | Changelog path relative to the project; built-in default `CHANGELOG.md`. |
 | `skip` | Glob patterns relative to the project whose changes do not require a release. The built-in default is an empty array. reman's own root `reman.toml` sets `tests/**` and `README.md`. |
+| `assets` | Released apps only: globs relative to the repository root of files `release publish` uploads to the app's release, named by their file name. Files Git ignores count, since assets are usually build output. |
 
 Project defaults inherit in this order: repository, nearest workspace, then
 project. A set value replaces the inherited value; in particular, `skip`
@@ -176,7 +179,7 @@ For all pending change files, preparation:
    with the command and its output. Preparation refuses to release an open
    version when the language has no `lock`.
 
-A repository of typeport's duplex protocols and typedef schemas, served by the worker of typeport's reman plugins,
+A repository of typeport's duplex protocols and typedef schemas, served by typeport's worker,
 uses the following configuration. `--with-imports` also locks open versions of imported schemas, including schemas
 omitted from the release, and `--root` finds them below `schemas/`:
 
@@ -193,18 +196,37 @@ lock = "typeport lock --with-imports --root schemas {folders}"
 ## Publication
 
 ```sh
-reman release publish [--dry-run] [--draft] [--offline] [--env-file PATH]
+reman release publish [--dry-run] [--draft] [--offline] [--env-file PATH] [--packages FOLDER]
 ```
 
 Publication first uploads packages to registries, then tags and releases apps on the host.
 
 **Registries.** For a language whose root `[languages.<language>]` sets `publish = true`, publication uploads every
-released, non-private project (Cargo's `publish = false`) whose current version matches the release record and that
-its package manager's registry lacks, one upload command per workspace: Rust looks the versions up in the crates.io
-sparse index and runs `cargo publish --locked --package …` in the workspace folder, which orders the crates by their
-dependencies and waits for each to reach the index. The first release of a project is its current version: a
-`0.1.0` that `reman init` recorded uploads as `0.1.0`, without a version bump. Package managers without a registry
-(npm, pnpm, .NET and workers so far) upload nothing.
+released, non-private project (Cargo's `publish = false`, npm's `"private": true`, .NET's `IsPackable=false` and test
+projects) whose current version matches the release record and that its registry lacks. The registry is
+`[languages.<language>] registry`, else the package manager's: crates.io for Cargo, npm's registry for npm and pnpm,
+nuget.org for dotnet. The package manager plans the upload of a workspace's absent packages, in dependency order, and
+reman runs the commands:
+
+| Package manager | Commands |
+|---|---|
+| cargo | `cargo publish --locked --package …` once for the workspace, with `CARGO_TARGET_DIR=target/publish`; Cargo orders the crates and waits for each to reach the index |
+| pnpm, npm | per package `pnpm pack` (or `npm pack`) `--pack-destination <output>`, so that `workspace:` versions and `publishConfig` apply, then `npm publish <tarball>`: with `--provenance` when the CI provides an identity (`ACTIONS_ID_TOKEN_REQUEST_URL`, npm's trusted publishing), otherwise with `--userconfig` of an `.npmrc` that reads `NODE_AUTH_TOKEN` |
+| dotnet | per package `dotnet pack <project> -c Release -o <output>` of its one packable project, whose package ID is the package's name, then `dotnet nuget push <nupkg> --source https://api.nuget.org/v3/index.json --skip-duplicate --api-key $NUGET_API_KEY`, the key inserted by reman and logged by name |
+
+Lookups: the crates.io sparse index, npm's registry without its cache (`Cache-Control: no-cache`), nuget.org's flat
+container. The first release of a project is its current version: a `0.1.0` that `reman init` recorded uploads as
+`0.1.0`, without a version bump.
+
+After a failed upload step reman looks the packages up again: a version the registry reports it has already (npm's
+`E409`, NuGet's `409 … already exists`) counts as published; a crates.io rate limit waits for the time crates.io names
+and uploads what it still lacks; a failure after which the registry has the packages continues; any other failure
+stops publication, and running it again uploads only the absent packages.
+
+`--packages <folder>` uploads a released package from its file in the folder instead of packing it: `<name>-<version>`
+`.tgz` as `npm pack` names it (`@scope/name` as `scope-name`), `<Id>.<version>.nupkg`. A file no released package
+names is an error, so a wrong folder can't publish nothing. Cargo uploads crates from their sources, so a `.crate`
+file is an error naming the crate.
 
 **Host.** Publication uses the host `[repository]` names, such as GitHub. For each released app whose current version
 matches the release record and whose tag does not already exist, publication creates an annotated tag at HEAD
@@ -213,22 +235,32 @@ section. The tag is created even for `--draft`. The configured `latest` app
 becomes the repository's latest release. A tag that names HEAD without a release, such as one a run created before it
 stopped, gets its release. A tag that names an earlier commit of HEAD's history marks a version
 released before and is skipped. A tag that names a commit outside HEAD's history, or that the host has and the
-checkout lacks, stops publication with an error.
+checkout lacks, stops publication with an error. Then reman uploads the app's `assets` that its release lacks; an
+asset of the same name stays, never replaced. A pattern that matches no file stops publication before anything is
+uploaded.
 
-**Tokens.** Uploads need the registry's token (`CARGO_REGISTRY_TOKEN` for crates.io, read by `cargo publish` itself),
-and the host its token (`GITHUB_TOKEN` or `GH_TOKEN`, with contents-write permission). `--env-file .env` reads them
-from a `NAME=value` file over the environment (an empty value defers to the environment); reman refuses a file that
-git tracks, and passes the values to the commands it runs through their environment, never as arguments. A real run
-checks every token before uploading anything and names the absent ones; so does a dry run with `--env-file`, while a
-dry run without one only notes them.
+**Tokens.** Uploads need the registry's token: `CARGO_REGISTRY_TOKEN` for crates.io, `NODE_AUTH_TOKEN` or `NPM_TOKEN`
+for npm (none with the CI's identity), `NUGET_API_KEY` for NuGet; the host needs its token (`GITHUB_TOKEN` or
+`GH_TOKEN`, with contents-write permission). `--env-file .env` reads them from a `NAME=value` file over the environment
+(an empty value defers to the environment); reman refuses a file that git tracks. A real run checks every token before
+uploading anything and names the absent ones; so does a dry run with `--env-file`, while a dry run without one only
+notes them.
 
-**Modes.** Without `--dry-run`, HEAD must exist on GitHub. Publication refuses a dirty
+Tokens never reach a worker. Workers start without any token variable in their environment, and a registry or host
+worker sends authenticated requests through reman: reman sets `Authorization` only for a request to an origin the
+registry or host declares (scheme, host and port, HTTPS except on the local host), refuses a worker's own
+`Authorization` header, and sends a file body from disk. The commands reman runs itself (`cargo publish`,
+`npm publish`, `dotnet nuget push`) get the registry's token in each of its token variables, never as an argument
+except NuGet's key. See [workers.md](workers.md#tokens-and-requests).
+
+**Modes.** Without `--dry-run`, HEAD must exist on the host. Publication refuses a dirty
 working tree because otherwise HEAD would not include the prepared files.
 `--dry-run` uploads and creates nothing
 and only warns about a dirty tree, then prints the upload commands and what it would create. `--offline` makes no
-network requests: it checks only local tags and counts every package as absent from its registry. Without
-`--offline`, both modes look the versions up in the registries and query GitHub tags; unauthenticated reads of a
-private repository can make existing tags appear missing. A real publication cannot be created with `--offline`.
+network requests: it checks only local tags, counts every package as absent from its registry, and doesn't resolve the
+hosted repository, so a dry run needs no remote. Without `--offline`, both modes look the versions up in the registries
+and query the host's tags; unauthenticated reads of a private repository can make existing tags appear missing. A
+real publication cannot be created with `--offline`.
 
 Both modes print a JSON array of publications with `id`, `name`, `version`,
 `tag`, `path`, `language`, `latest` (the configured `latest` app), and `is_new`
@@ -306,9 +338,9 @@ dependents too. `--dry-run` prints the first round's commands. Rust uses `cargo 
 | `reman graph [--all] [--dot]` | Project dependency graph; `--all` includes development packages and test edges, `--dot` emits Graphviz. |
 | `reman impact [--since REV]` | IDs of packages changed since the release or `REV`, plus dependents. |
 | `reman init [--kind KIND=PATTERN]... [--dev PATTERN]... [--dry-run]` | Writes missing configuration, initial version files and changelogs, and the first release record for review. |
-| `reman plugins install`, `update [NAME...]`, `list` | Released worker binaries: see [distribution.md](distribution.md). |
+| `reman workers update [NAME...]`, `install`, `list`, `catalog` | The workers `reman.lock` pins: see [distribution.md](distribution.md). |
 
-`init` infers the GitHub repository from `origin`, discovers workspaces, and
+`init` discovers workspaces, and
 uses `app` for packages building programs and `library` otherwise. Patterns
 match an ID, package name, or folder glob; the first `--kind` match wins.
 Development workspaces and `--dev` matches get no `[project]`. A private

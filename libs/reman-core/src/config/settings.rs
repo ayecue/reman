@@ -20,20 +20,21 @@ pub struct ProjectSettings {
     pub uses: Vec<String>,
     pub changelog: Setting<String>,
     pub skip: Setting<Vec<String>>,
+    pub assets: Vec<String>,
     pub origin: PathBuf,
 }
 
 #[derive(Clone, Debug)]
-pub struct ProjectBase {
+pub struct ProjectDefaults {
     pub changelog: Setting<String>,
     pub skip: Setting<Vec<String>>,
 }
 
-impl ProjectBase {
+impl ProjectDefaults {
     const CHANGELOG: &str = "CHANGELOG.md";
 
     pub fn create_root_defaults() -> Self {
-        ProjectBase {
+        ProjectDefaults {
             changelog: Setting {
                 value: Self::CHANGELOG.to_owned(),
                 origin: PathBuf::from("(reman)"),
@@ -50,7 +51,7 @@ impl ProjectBase {
             return self.clone();
         };
 
-        ProjectBase {
+        ProjectDefaults {
             changelog: match &defaults.changelog {
                 Some(value) => Setting {
                     value: value.clone(),
@@ -98,6 +99,10 @@ impl ProjectBase {
             bail!("{}: `tag` needs a released app", origin.to_slash());
         }
 
+        if !project.assets.is_empty() && !release {
+            bail!("{}: `assets` needs a released app", origin.to_slash());
+        }
+
         Ok(ProjectSettings {
             kind: project.kind,
             release,
@@ -106,6 +111,7 @@ impl ProjectBase {
             uses: project.uses.clone(),
             changelog: defaults.changelog,
             skip: defaults.skip,
+            assets: project.assets.clone(),
             origin: origin.to_owned(),
         })
     }

@@ -1,13 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use reman_es_core::{PathExt, VersionSource};
-use reman_vcs_core::{Checkout, CommitId};
 
 use super::Check;
 use super::pull_request::VersionComparison;
 use crate::changes::ReleaseRecord;
+use crate::checkout::{Checkout, CommitId, FileSpan};
 use crate::diff::Diff;
 use crate::release::plan::Change;
 
@@ -19,10 +19,11 @@ struct ReleaseStart {
     change_base: String,
 }
 
-struct RecordCache<'g> {
-    git: &'g dyn Checkout,
+/// The release record along the first-parent history of `HEAD`, read in one call.
+struct RecordHistory {
     path: PathBuf,
-    records: BTreeMap<String, Option<ReleaseRecord>>,
+    spans: Vec<FileSpan>,
+    records: BTreeMap<usize, Option<ReleaseRecord>>,
 }
 
 impl Check<'_> {
@@ -42,16 +43,16 @@ impl Check<'_> {
         };
         let record_matches = self.check_record_versions(&record);
         let git = self.repository.open_checkout()?;
-        let mut records = RecordCache {
-            git: &*git,
+        let mut records = RecordHistory {
+            spans: git.read_file_history("HEAD", &record_path)?,
             path: record_path,
             records: BTreeMap::new(),
         };
         let mut starts = BTreeMap::<ReleaseStart, BTreeSet<usize>>::new();
 
         for (index, node) in self.repository.projects() {
-            if let Some(entry) = record.versions.get(&node.id)
-                && let Some(start) = records.find_release_start(&node.id, entry)?
+            if let Some(record_version) = record.versions.get(&node.id)
+                && let Some(start) = records.find_release_start(&node.id, record_version)?
             {
                 starts.entry(start).or_default().insert(index);
             }
@@ -61,12 +62,12 @@ impl Check<'_> {
             let nodes = nodes.intersection(&record_matches).copied().collect();
             let version_record = records.read(&start.version_base)?.cloned();
 
-            self.check_versions_since(&*git, &start.version_base, version_record.as_ref(), &nodes)?;
+            self.check_versions_since(&git, &start.version_base, version_record.as_ref(), &nodes)?;
 
             let change_record = records.read(&start.change_base)?.cloned();
 
             self.check_changes_since(
-                &*git,
+                &git,
                 &start.change_base,
                 change_record.as_ref(),
                 &nodes,
@@ -82,7 +83,7 @@ impl Check<'_> {
         let mut record_matches = BTreeSet::new();
 
         for (index, node) in self.repository.projects() {
-            if node.language.version_scheme().source() != VersionSource::Manifest {
+            if node.language.version_source() != VersionSource::Manifest {
                 record_matches.insert(index);
 
                 continue;
@@ -94,11 +95,11 @@ impl Check<'_> {
             let id = &node.id;
 
             match record.versions.get(id) {
-                Some(entry) if entry == version => {
+                Some(record_version) if record_version == version => {
                     record_matches.insert(index);
                 }
-                Some(entry) => self.report.errors.push(format!(
-                    "{id} is {version}, but {record_path} records {entry}: {FIX}"
+                Some(record_version) => self.report.errors.push(format!(
+                    "{id} is {version}, but {record_path} records {record_version}: {FIX}"
                 )),
                 None => self.report.errors.push(format!(
                     "{id} is {version}, but {record_path} doesn't record it: {FIX}"
@@ -111,13 +112,14 @@ impl Check<'_> {
 
     fn check_versions_since(
         &mut self,
-        git: &dyn Checkout,
+        git: &Checkout,
         start: &str,
         start_record: Option<&ReleaseRecord>,
         nodes: &BTreeSet<usize>,
     ) -> Result<()> {
         let folder = self.repository.changes();
-        let Some(release_changes) = self.resolve_changes(folder.release_files_since(git, start))
+        let Some(release_changes) =
+            self.resolve_changes(folder.release_files_since(git, start), true)
         else {
             return Ok(());
         };
@@ -136,14 +138,15 @@ impl Check<'_> {
 
     fn check_changes_since(
         &mut self,
-        git: &dyn Checkout,
+        git: &Checkout,
         start: &str,
         start_record: Option<&ReleaseRecord>,
         nodes: &BTreeSet<usize>,
         next_release: &[Change],
     ) -> Result<()> {
         let folder = self.repository.changes();
-        let Some(release_changes) = self.resolve_changes(folder.release_files_since(git, start))
+        let Some(release_changes) =
+            self.resolve_changes(folder.release_files_since(git, start), true)
         else {
             return Ok(());
         };
@@ -183,63 +186,82 @@ impl Check<'_> {
     }
 }
 
-impl RecordCache<'_> {
-    /// First-parent history makes a merge into the main branch one release commit. The working tree counts as the
-    /// newest commit.
-    fn find_release_start(&mut self, id: &str, entry: &str) -> Result<Option<ReleaseStart>> {
-        let mut commit = self.git.head()?;
+impl RecordHistory {
+    /// First-parent history makes a merge into the main branch one release commit.
+    fn find_release_start(&mut self, id: &str, version: &str) -> Result<Option<ReleaseStart>> {
         let start = |version_base: &str, change_base: &str| {
             Some(ReleaseStart {
                 version_base: version_base.to_owned(),
                 change_base: change_base.to_owned(),
             })
         };
+        let Some(head) = self.spans.first() else {
+            return Ok(None);
+        };
+        let head = head.newest.clone();
 
-        match self.read_entry(&commit, id)? {
-            Some(head_entry) if head_entry == entry => {}
-            Some(_) => return Ok(start(&commit, &commit)),
+        match self.read_version(0, id)? {
+            Some(head_version) if head_version == version => {}
+            Some(_) => return Ok(start(&head, &head)),
             None => return Ok(None),
         }
 
-        loop {
-            let Ok(parent) = self.git.resolve(&format!("{commit}~1")) else {
-                return Ok(start(&commit, &commit));
-            };
-            let parent_entry = self.read_entry(&parent, id)?;
+        for index in 1..self.spans.len() {
+            let commit = self.spans[index - 1].oldest.clone();
+            let parent_version = self.read_version(index, id)?;
 
-            if parent_entry.as_deref() != Some(entry) {
-                return Ok(match parent_entry {
-                    Some(_) => start(&parent, &commit),
+            if parent_version.as_deref() != Some(version) {
+                return Ok(match parent_version {
+                    Some(_) => start(&self.spans[index].newest, &commit),
                     None => start(&commit, &commit),
                 });
             }
-
-            commit = parent;
         }
+
+        let root = self.spans[self.spans.len() - 1].oldest.clone();
+
+        Ok(start(&root, &root))
     }
 
-    fn read_entry(&mut self, commit: &str, id: &str) -> Result<Option<String>> {
+    fn read_version(&mut self, span: usize, id: &str) -> Result<Option<String>> {
         Ok(self
-            .read(commit)?
+            .read_span(span)?
             .and_then(|record| record.versions.get(id).cloned()))
     }
 
+    /// The record at a commit that starts or ends a span.
     fn read(&mut self, commit: &str) -> Result<Option<&ReleaseRecord>> {
-        if !self.records.contains_key(commit) {
-            let record = self
-                .git
-                .show(commit, &self.path)?
+        let span = self
+            .spans
+            .iter()
+            .position(|span| span.newest == commit || span.oldest == commit)
+            .with_context(|| {
+                format!(
+                    "{} is no commit of the history of {}",
+                    CommitId::short(commit),
+                    self.path.to_slash()
+                )
+            })?;
+
+        self.read_span(span)
+    }
+
+    fn read_span(&mut self, span: usize) -> Result<Option<&ReleaseRecord>> {
+        if !self.records.contains_key(&span) {
+            let FileSpan { newest, text, .. } = &self.spans[span];
+            let record = text
+                .as_deref()
                 .map(|text| {
                     ReleaseRecord::parse(
-                        &text,
-                        &format!("{} at {}", self.path.to_slash(), CommitId::short(commit)),
+                        text,
+                        &format!("{} at {}", self.path.to_slash(), CommitId::short(newest)),
                     )
                 })
                 .transpose()?;
 
-            self.records.insert(commit.to_owned(), record);
+            self.records.insert(span, record);
         }
 
-        Ok(self.records[commit].as_ref())
+        Ok(self.records[&span].as_ref())
     }
 }

@@ -1,0 +1,16 @@
+# 1.0 (open)
+
++ core core
++ protocol protocol
++ protocol settings protocol
++ peer provider
++ peer client
++ import reman
++ struct FindRepositoryResponse
++ union ReadReleasesProgress
++ union CreateTagsProgress
++ union CreateReleasesProgress
++ union UploadAssetsProgress
++ struct RequestWait
++ union RequestOutcome
++ union Failure

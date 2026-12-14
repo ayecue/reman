@@ -6,20 +6,20 @@ use reman_vcs_git::Git;
 use tempfile::TempDir;
 
 pub struct VcsFixture {
-    pub dir: TempDir,
+    pub directory: TempDir,
     memory: Option<MemoryVcs>,
 }
 
 impl VcsFixture {
     pub fn create_all() -> [VcsFixture; 2] {
         let git = VcsFixture {
-            dir: tempfile::tempdir().unwrap(),
+            directory: tempfile::tempdir().unwrap(),
             memory: None,
         };
-        let dir = tempfile::tempdir().unwrap();
+        let directory = tempfile::tempdir().unwrap();
         let memory = VcsFixture {
-            memory: Some(MemoryVcs::new(dir.path())),
-            dir,
+            memory: Some(MemoryVcs::new(directory.path())),
+            directory,
         };
 
         git.run_git(&["init", "--quiet", "--initial-branch=main"]);
@@ -28,7 +28,7 @@ impl VcsFixture {
     }
 
     pub fn root(&self) -> &Path {
-        self.dir.path()
+        self.directory.path()
     }
 
     pub fn write_file(&self, path: &str, text: &str) -> &Self {
@@ -64,6 +64,15 @@ impl VcsFixture {
         self
     }
 
+    pub fn tag(&self, name: &str) -> &Self {
+        match &self.memory {
+            Some(memory) => memory.tag(name).unwrap(),
+            None => self.run_git(&["tag", name]),
+        }
+
+        self
+    }
+
     pub fn open(&self, folder: &Path) -> Box<dyn Checkout> {
         match &self.memory {
             Some(memory) => memory.open(folder).unwrap(),
@@ -93,11 +102,11 @@ impl VcsFixture {
 pub fn create_histories() -> [(VcsFixture, String); 2] {
     VcsFixture::create_all().map(|fixture| {
         fixture
-            .write_file("kept.txt", "kept\n")
+            .write_file("stable.txt", "stable\n")
             .write_file("changed.txt", "first\n")
             .commit();
 
-        let base = fixture.open(fixture.root()).head().unwrap();
+        let base = fixture.open(fixture.root()).head().unwrap().unwrap();
 
         fixture.write_file("changed.txt", "second\n").commit();
 

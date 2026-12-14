@@ -1,11 +1,12 @@
 [package]
 name = "reman-pm-dotnet"
-description = "The dotnet CLI: workspaces of MSBuild projects and local tools"
+description = "The dotnet CLI: workspaces of MSBuild projects or a solution, local tools, nuget.org versions and dotnet nuget push"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
+publish = false
 include.workspace = true
 autotests = false
 
@@ -15,10 +16,14 @@ doctest = false
 [dependencies]
 reman-es-core.workspace = true
 reman-es-dotnet.workspace = true
+reman-http.workspace = true
 reman-pm-core.workspace = true
 anyhow.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
+reman-http.workspace = true
+tempfile.workspace = true
 reman-core.workspace = true
 reman-test-support = { path = "../reman-test-support" }
 

@@ -3,12 +3,12 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use reman_es_core::{PathExt, VersionSource};
-use reman_vcs_core::{Checkout, CommitId};
 
 use super::Check;
 use crate::changes::{Level, ReleaseRecord};
+use crate::checkout::{Checkout, CommitId};
 use crate::diff::Diff;
-use crate::edits::EditTable;
+use crate::edits::FileEditSet;
 use crate::release::Preparation;
 use crate::release::changelog::Changelog;
 use crate::release::plan::{Change, Plan, Release, VersionGroupConflict};
@@ -43,13 +43,13 @@ impl Check<'_> {
         let folder = self.repository.changes();
         let record_path = folder.record_path();
         let base_record = git
-            .show(&base_commit, &record_path)?
+            .read_file(&base_commit, &record_path)?
             .map(|text| {
                 ReleaseRecord::parse(&text, &format!("{} at {base}", record_path.to_slash()))
             })
             .transpose()?;
         let Some(mut changes) =
-            self.resolve_changes(folder.release_files_since(&*git, &base_commit))
+            self.resolve_changes(folder.release_files_since(&git, &base_commit), true)
         else {
             return Ok(());
         };
@@ -74,7 +74,7 @@ impl Check<'_> {
         }
 
         let raises = self.find_raises(base_record.as_ref());
-        let raise_files = self.find_raise_files(&*git, &base_commit, &raises);
+        let raise_files = self.find_raise_files(&git, &base_commit, &raises);
         let mut diff = Diff::from_revision(self.repository, Some(&base_commit))?;
 
         for files in diff.release_files.values_mut() {
@@ -132,8 +132,7 @@ impl Check<'_> {
         let VersionComparison { base, changes, fix } = comparison;
 
         for (index, node) in self.repository.projects() {
-            if !nodes.contains(&index)
-                || node.language.version_scheme().source() != VersionSource::Manifest
+            if !nodes.contains(&index) || node.language.version_source() != VersionSource::Manifest
             {
                 continue;
             }
@@ -176,7 +175,7 @@ impl Check<'_> {
     pub(super) fn find_raises(&self, base_record: Option<&ReleaseRecord>) -> Vec<Release> {
         self.repository
             .projects()
-            .filter(|(_, node)| node.language.version_scheme().source() == VersionSource::Manifest)
+            .filter(|(_, node)| node.language.version_source() == VersionSource::Manifest)
             .filter_map(|(index, node)| {
                 let version = node.package.version.as_ref()?;
                 let start = base_record?.versions.get(&node.id)?;
@@ -223,11 +222,11 @@ impl Check<'_> {
 
     pub(super) fn find_raise_files(
         &mut self,
-        git: &dyn Checkout,
+        git: &Checkout,
         base: &str,
         raises: &[Release],
     ) -> BTreeSet<PathBuf> {
-        let mut edits = EditTable::new(self.repository.tree());
+        let mut edits = FileEditSet::new(self.repository.tree());
 
         if let Err(error) = Preparation::write_versions(self.repository, raises, &mut edits) {
             self.report.notes.push(format!(
@@ -237,16 +236,27 @@ impl Check<'_> {
             return BTreeSet::new();
         }
 
-        edits
-            .writes()
+        let writes = edits.writes();
+        let paths = writes
+            .iter()
+            .map(|(path, _)| path.clone())
+            .collect::<Vec<_>>();
+        let base_texts = match git.read_files(base, &paths) {
+            Ok(base_texts) => base_texts,
+            Err(error) => {
+                self.report.notes.push(format!(
+                    "reading the files of the version raise at the base failed, so they count as changes: {error:#}"
+                ));
+
+                return BTreeSet::new();
+            }
+        };
+
+        writes
             .into_iter()
-            .filter(|(path, text)| {
-                git.show(base, path)
-                    .ok()
-                    .flatten()
-                    .is_some_and(|before| before == *text)
-            })
-            .map(|(path, _)| path)
+            .zip(base_texts)
+            .filter(|((_, text), before)| before.as_ref() == Some(text))
+            .map(|((path, _), _)| path)
             .collect()
     }
 }

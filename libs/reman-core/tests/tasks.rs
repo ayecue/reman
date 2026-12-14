@@ -1,13 +1,13 @@
 use reman_core::tasks::{Mode, RunOptions};
 
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 use crate::support::tasks::{
     create_cyclic_workspaces, create_step, create_workspace, select_commands,
 };
 
 #[test]
 fn should_stop_at_the_first_failure_when_failing_fast() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
     let steps = [
         create_step("first", "false"),
         create_step("second", "touch second"),
@@ -24,7 +24,7 @@ fn should_stop_at_the_first_failure_when_failing_fast() {
 
 #[test]
 fn should_run_every_step_before_failing_without_failing_fast() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
     let steps = [
         create_step("first", "false"),
         create_step("second", "touch second"),
@@ -41,7 +41,7 @@ fn should_run_every_step_before_failing_without_failing_fast() {
 
 #[test]
 fn should_name_the_running_reman_to_a_command() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
     let steps = [create_step("reman", "printf %s \"$REMAN\" > reman")];
     let options = RunOptions {
         dry_run: false,
@@ -51,7 +51,7 @@ fn should_name_the_running_reman_to_a_command() {
     options.run(fixture.root(), &steps).expect("the step runs");
 
     assert_eq!(
-        fixture.read("reman"),
+        fixture.read_file("reman"),
         std::env::current_exe()
             .expect("the test executable")
             .to_string_lossy()

@@ -1,9 +1,11 @@
+use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use reman_es_core::Package;
+use reman_http::HttpClient;
 use reman_pm_cargo::{CargoHome, CratesIndex};
-use reman_pm_core::{HttpClient, Registry};
-use reman_test_support::FileServer;
+use reman_pm_core::{Registry, UploadFailure};
+use reman_test_support::{AnonymousClient, FileServer};
 
 fn create_package(name: &str) -> Package {
     Package {
@@ -33,24 +35,24 @@ fn should_find_the_versions_the_index_lists() {
     let index = CratesIndex::new(&server.url(""));
     let http = HttpClient::new();
 
-    server.serve(
+    server.add_file(
         "re/ma/reman-core",
         b"{\"name\":\"reman-core\",\"vers\":\"0.1.0\"}\n{\"name\":\"reman-core\",\"vers\":\"0.2.0\"}\n",
     );
 
     assert!(
         index
-            .has_version(&http, &create_package("reman-core"), "0.2.0")
+            .has_version(&http, &AnonymousClient, "reman-core", "0.2.0")
             .unwrap()
     );
     assert!(
         !index
-            .has_version(&http, &create_package("reman-core"), "0.3.0")
+            .has_version(&http, &AnonymousClient, "reman-core", "0.3.0")
             .unwrap()
     );
     assert!(
         !index
-            .has_version(&http, &create_package("reman-cli"), "0.1.0")
+            .has_version(&http, &AnonymousClient, "reman-cli", "0.1.0")
             .unwrap(),
         "a crate the index lacks"
     );
@@ -58,20 +60,44 @@ fn should_find_the_versions_the_index_lists() {
 
 #[test]
 fn should_publish_with_locked_dependencies_and_a_separate_target_folder() {
+    let root = tempfile::tempdir().unwrap();
+    let cargo_home = tempfile::tempdir().unwrap();
     let packages = [create_package("core"), create_package("app")];
-    let command = CratesIndex::CRATES_IO.publish_command(&packages.iter().collect::<Vec<_>>());
+    let plan = CratesIndex::create_publish_plan(
+        root.path(),
+        &CargoHome::new(cargo_home.path().to_owned()),
+        Path::new("rs"),
+        &packages.iter().collect::<Vec<_>>(),
+    )
+    .unwrap();
 
     assert_eq!(
-        command.arguments.join(" "),
-        "cargo publish --locked --package core --package app"
+        plan.steps
+            .iter()
+            .map(|step| (
+                step.packages.join(" "),
+                step.commands
+                    .iter()
+                    .map(|command| format!("{}: {}", command.describe_folder(), command.format()))
+                    .collect::<Vec<_>>()
+            ))
+            .collect::<Vec<_>>(),
+        [(
+            "core app".to_owned(),
+            vec![
+                "rs: CARGO_TARGET_DIR=target/publish cargo publish --locked --package core --package app"
+                    .to_owned()
+            ]
+        )]
     );
-    assert_eq!(
-        command.environment_overrides,
-        [("CARGO_TARGET_DIR".to_owned(), "target/publish".to_owned())]
-    );
+    assert_eq!(plan.removals, [root.path().join("rs/target/publish")]);
     assert_eq!(
         CratesIndex::CRATES_IO.token_variables(),
         ["CARGO_REGISTRY_TOKEN"]
+    );
+    assert_eq!(
+        CratesIndex::CRATES_IO.token_origins(),
+        ["https://crates.io"]
     );
 }
 
@@ -84,8 +110,8 @@ fn should_read_the_retry_time_of_a_rate_limit() {
                   information on our rate limits.\n";
 
     assert_eq!(
-        CratesIndex::CRATES_IO.parse_retry_time(stderr),
-        Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_797_084_309))
+        CratesIndex::CRATES_IO.classify_failure(stderr),
+        UploadFailure::RateLimit(SystemTime::UNIX_EPOCH + Duration::from_secs(1_797_084_309))
     );
 }
 
@@ -98,8 +124,8 @@ fn should_read_no_retry_time_from_other_failures() {
         "status 429 Too Many Requests: Please try again later",
     ] {
         assert_eq!(
-            CratesIndex::CRATES_IO.parse_retry_time(stderr),
-            None,
+            CratesIndex::CRATES_IO.classify_failure(stderr),
+            UploadFailure::Other,
             "{stderr}"
         );
     }
@@ -124,14 +150,18 @@ fn should_remove_the_unpacked_local_registry_folders_of_the_published_versions_o
     }
 
     let packages = [create_package("core"), create_package("app")];
-
-    CargoHome::new(cargo_home.path().to_owned())
-        .remove_registry_sources(&packages.iter().collect::<Vec<_>>())
+    let mut removals = CargoHome::new(cargo_home.path().to_owned())
+        .find_registry_sources(&packages.iter().collect::<Vec<_>>())
         .unwrap();
 
+    removals.sort();
+
     assert_eq!(
-        registry_folders.map(|folder| sources.join(folder).exists()),
-        [false, true, true, false, true, true]
+        removals,
+        [
+            sources.join("-51faa3f4ef1fb7a4/core-0.1.0"),
+            sources.join("-a757ae4ed603f621/app-0.1.0"),
+        ]
     );
 }
 
@@ -139,9 +169,10 @@ fn should_remove_the_unpacked_local_registry_folders_of_the_published_versions_o
 fn should_accept_an_absent_registry_source_folder() {
     let cargo_home = tempfile::tempdir().unwrap();
 
-    CargoHome::new(cargo_home.path().to_owned())
-        .remove_registry_sources(&[&create_package("core")])
-        .unwrap();
-
-    assert!(!cargo_home.path().join("registry").exists());
+    assert!(
+        CargoHome::new(cargo_home.path().to_owned())
+            .find_registry_sources(&[&create_package("core")])
+            .unwrap()
+            .is_empty()
+    );
 }

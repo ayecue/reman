@@ -1,10 +1,10 @@
 use reman_es_core::Scope;
 
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 
 #[test]
 fn should_link_a_pnpm_link_override_across_workspaces() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_file("common/pnpm-workspace.yaml", "packages:\n  - '*'\n")
@@ -17,7 +17,7 @@ fn should_link_a_pnpm_link_override_across_workspaces() {
     let repository = fixture.repository();
 
     assert_eq!(
-        Fixture::format_edges(&repository, Scope::Normal),
+        RepositoryFixture::format_edges(&repository, Scope::Normal),
         ["ts/site -> ts/emitter"]
     );
 }
