@@ -1,6 +1,6 @@
 [package]
 name = "reman-worker"
-description = "A reman worker: serves in-process ecosystems and package managers to reman over standard input and output"
+description = "A worker's side of reman's protocols: serves ecosystems, package managers, registries, version control and hosts over standard input and output"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,14 +12,27 @@ autotests = false
 [lib]
 doctest = false
 
+[features]
+ecosystem = ["reman-protocol-provider/ecosystem"]
+package-manager = ["reman-protocol-provider/package-manager", "dep:reman-pm-core"]
+registry = ["reman-protocol-provider/registry", "dep:reman-pm-core", "dep:reman-http"]
+vcs = ["reman-protocol-provider/vcs", "dep:reman-vcs-core"]
+host = ["reman-protocol-provider/host", "dep:reman-host-core", "dep:reman-http"]
+
 [dependencies]
 reman-es-core.workspace = true
-reman-pm-core.workspace = true
-reman-worker-protocol.workspace = true
+reman-host-core = { workspace = true, optional = true }
+reman-http = { workspace = true, optional = true }
+reman-pm-core = { workspace = true, optional = true }
+reman-protocol-provider.workspace = true
+reman-schema.workspace = true
+reman-vcs-core = { workspace = true, optional = true }
 anyhow.workspace = true
 duplex-core.workspace = true
+duplex-driver-process = { workspace = true, features = ["worker"] }
 duplex-driver-stream.workspace = true
-tokio = { workspace = true, features = ["rt"] }
+duplex-tokio.workspace = true
+tokio.workspace = true
 toml.workspace = true
 
 [lints]

@@ -3,29 +3,30 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use reman_es_core::PathExt;
-use reman_vcs_core::Checkout;
+
+use crate::checkout::Checkout;
 
 /// Non-empty file variables override the process environment; empty file variables defer to it.
 #[derive(Debug, Default)]
-pub struct VariableTable {
+pub struct VariableSet {
     path: Option<PathBuf>,
     variables: BTreeMap<String, String>,
 }
 
-impl VariableTable {
+impl VariableSet {
     pub fn new(variables: BTreeMap<String, String>) -> Self {
-        VariableTable {
+        VariableSet {
             path: None,
             variables,
         }
     }
 
     /// Refuses a file the repository tracks, since it carries tokens.
-    pub fn read(checkout: &dyn Checkout, root: &Path, path: &Path) -> Result<Self> {
+    pub fn read(checkout: &Checkout, root: &Path, path: &Path) -> Result<Self> {
         let absolute = std::env::current_dir()?.join(path).normalize();
 
         if let Ok(inside) = absolute.strip_prefix(root)
-            && checkout.is_tracked(inside)?
+            && checkout.is_in_index(inside)?
         {
             bail!(
                 "{} is tracked by git, but it carries tokens: `git rm --cached {}`, and name it in .gitignore",
@@ -38,7 +39,7 @@ impl VariableTable {
             .with_context(|| format!("reading {}", path.display()))?;
         let variables = Self::parse(&text).with_context(|| path.display().to_string())?;
 
-        Ok(VariableTable {
+        Ok(VariableSet {
             path: Some(path.to_owned()),
             variables,
         })
@@ -91,7 +92,7 @@ impl VariableTable {
         self.path.as_deref()
     }
 
-    pub fn get(&self, name: &str) -> Option<String> {
+    pub fn resolve(&self, name: &str) -> Option<String> {
         self.variables
             .get(name)
             .filter(|value| !value.is_empty())

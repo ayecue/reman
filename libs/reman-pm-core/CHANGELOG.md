@@ -1,5 +1,31 @@
 # reman-pm-core
 
+## 1.0.0 · 2026-12-14
+
+### Major changes
+
+- `release publish` uploads packages to npm and NuGet, with npm provenance in CI and duplicate skipping for NuGet;
+  `[languages.<language>] registry` selects another registry. After an upload failure, reman checks registry versions
+  again and uploads only packages still missing from the registry. `--packages <folder>` uploads prebuilt package files. A
+  .NET solution's projects are packages, and packages can inherit their version from a `Directory.Build.props` above them.
+- Ecosystems, package managers, registries, version control and hosts now run in workers. This adds the `reman-worker`,
+  `reman-ecosystem`, `reman-package-manager`, `reman-registry`, `reman-vcs` and `reman-host` protocols, the shared
+  `reman` schema, and the official `reman-rust`, `reman-typescript`, `reman-dotnet`, `reman-git` and `reman-github`
+  workers. It also adds worker catalogs, `reman.lock` format 2, the `reman workers update`, `install`, `list` and
+  `catalog` commands, and `[repository] vcs` and `host`. The public bindings are `reman-schema`, `reman-protocol-client`
+  and `reman-protocol-provider`. Calls have timeouts and stream batch results; request retries report their waits.
+  `[plugins]`, `reman plugins` and `reman-plugin.json` were removed; there is no migration from 0.x.
+
+### Patch changes
+
+- reman-cli, reman-core, reman-host-github, reman-http, reman-pm-cargo, reman-worker, reman-worker-manager: Tokens never reach workers. reman sends authenticated registry and host requests only to declared origins, rejects a
+  worker's own `Authorization` header, and removes token variables from worker environments. Requests are retried after
+  rate limits and server errors; `GET` and `HEAD` are also retried after connection resets and timeouts.
+- reman-cli, reman-core: `[version-groups.<name>] projects = [globs]` releases projects from any language at one version. `[[workspace]]`
+  declares workspaces of several languages in one folder, and `[project] assets` uploads files to an app's release.
+  reman's release includes binaries for eight targets, its workers, their catalog and `SHA256SUMS`; `cargo binstall
+  reman-cli` installs the binary.
+
 ## 0.2.0 · 2026-12-12
 
 ### Patch changes

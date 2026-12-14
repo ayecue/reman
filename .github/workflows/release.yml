@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       dry-run:
-        description: List the uploads, the tag and the release without publishing
+        description: List the uploads, the tag, the release and its assets without publishing
         type: boolean
         default: true
 
@@ -26,13 +26,69 @@ defaults:
     shell: bash
 
 jobs:
+  # Each target's binaries run on its own machine, since `reman workers catalog` starts each worker to describe it.
+  binaries:
+    name: Binaries (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-15 }
+          - { target: x86_64-apple-darwin, os: macos-15 }
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-24.04 }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-24.04, musl: true }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, musl: true }
+          - { target: x86_64-pc-windows-msvc, os: windows-2025 }
+          - { target: aarch64-pc-windows-msvc, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+          rustup default stable
+      - name: musl tools
+        if: matrix.musl
+        run: sudo apt-get update && sudo apt-get install --yes musl-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-${{ matrix.target }}
+      # One build per package: a build of several packages unifies their features, and each worker compiles only its
+      # kinds.
+      - name: Build
+        run: |
+          for package in reman-cli reman-rust reman-typescript reman-dotnet reman-git reman-github; do
+            cargo build --release --locked --target ${{ matrix.target }} -p "$package"
+          done
+      - name: Catalog
+        run: |
+          binary_folder=target/${{ matrix.target }}/release
+          binary_suffix=$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+
+          "$binary_folder/reman$binary_suffix" --version
+          mkdir -p assets
+          cp "$binary_folder/reman$binary_suffix" "assets/reman-${{ matrix.target }}$binary_suffix"
+          "$binary_folder/reman$binary_suffix" workers catalog --version "$version" --target ${{ matrix.target }} \
+            --url "https://github.com/${{ github.repository }}/releases/download/v$version/" --output assets \
+            "$binary_folder"/reman-{rust,typescript,dotnet,git,github}"$binary_suffix"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: assets-${{ matrix.target }}
+          path: assets
+          if-no-files-found: error
+
   publish:
     name: Publish
+    needs: binaries
     runs-on: ubuntu-24.04
     environment: release
     permissions:
       contents: write
       id-token: write
+    env:
+      HAS_REGISTRY_SECRET: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
     steps:
       # release publish reads the existing tags from the history.
       - uses: actions/checkout@v7
@@ -42,16 +98,36 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
-      # Built before the token exchange: the crates.io token expires 30 minutes after it.
-      - name: Build reman
-        run: cargo build --locked -p reman-cli
+      # The crates.io token expires 30 minutes after the exchange.
+      - name: Build reman and its workers
+        run: scripts/install-workers.sh
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: assets-*
+          path: target/target-assets
+      - name: Release assets
+        run: |
+          mkdir -p target/release-assets
+          catalog_merges=()
+          for artifact_folder in target/target-assets/assets-*; do
+            cp "$artifact_folder/reman-${artifact_folder##*/assets-}"* target/release-assets/
+            catalog_merges+=(--merge "$artifact_folder")
+          done
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          cargo reman workers catalog --version "$version" --output target/release-assets "${catalog_merges[@]}"
+          cd target/release-assets
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
       - name: Release check
         run: cargo reman check
+      # A release that adds crates publishes with the environment's secret CARGO_REGISTRY_TOKEN, since crates.io's
+      # trusted publishing only serves existing crates; otherwise the job's identity is exchanged for a token.
       - uses: rust-lang/crates-io-auth-action@v1
         id: auth
+        if: env.HAS_REGISTRY_SECRET != 'true'
       - name: Publish
         env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN || steps.auth.outputs.token }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
         run: |

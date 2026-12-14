@@ -1,0 +1,17 @@
+# 1.0 (open)
+
++ core core
++ protocol protocol
++ protocol settings protocol
++ peer provider
++ peer client
++ import reman
++ struct Session
++ struct CheckOptionsResponse
++ struct WriteVersionsResponse
++ struct CreateLockCommandResponse
++ struct CreateVersionFilesResponse
++ struct WorkspacePath
++ struct WorkspacePackages
++ struct PackageVersionState
++ union Failure

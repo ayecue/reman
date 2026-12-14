@@ -1,0 +1,36 @@
+[package]
+name = "reman-typescript"
+description = "reman worker for TypeScript, npm, pnpm and the npm registry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[[bin]]
+name = "reman-typescript"
+path = "src/main.rs"
+
+[dependencies]
+reman-es-typescript.workspace = true
+reman-pm-npm.workspace = true
+reman-pm-pnpm.workspace = true
+reman-worker = { workspace = true, features = ["ecosystem", "package-manager", "registry"] }
+
+[dev-dependencies]
+reman-protocol-client.workspace = true
+reman-worker-test-support = { path = "../../libs/reman-worker-test-support" }
+reman-worker-manager.workspace = true
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[lints]
+workspace = true

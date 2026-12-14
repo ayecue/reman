@@ -41,25 +41,25 @@ pub struct Selection<'a> {
 
 impl Selection<'_> {
     pub fn steps(&self, repository: &Repository) -> Result<Vec<Step>> {
-        let mut picks = Vec::new();
+        let mut step_candidates = Vec::new();
 
         for instance in Instance::find_all(repository)? {
             if let Some(command) = instance.command(self)
                 && let Some(step) = instance.step(repository, command, self.coverage)?
             {
-                picks.push((instance, step));
+                step_candidates.push((instance, step));
             }
         }
 
-        let mut steps = Vec::with_capacity(picks.len());
+        let mut steps = Vec::with_capacity(step_candidates.len());
 
-        while !picks.is_empty() {
-            let ready = picks.iter().position(|(instance, _)| {
-                !picks
+        while !step_candidates.is_empty() {
+            let ready = step_candidates.iter().position(|(instance, _)| {
+                !step_candidates
                     .iter()
                     .any(|(other, _)| instance.runs_after(&other.key))
             });
-            let (_, step) = picks.remove(ready.unwrap_or(0));
+            let (_, step) = step_candidates.remove(ready.unwrap_or(0));
 
             steps.push(step);
         }

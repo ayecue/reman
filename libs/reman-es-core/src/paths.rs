@@ -49,7 +49,7 @@ impl SlashPath for str {
 }
 
 pub struct GlobMatcher {
-    set: GlobSet,
+    patterns: GlobSet,
 }
 
 impl GlobMatcher {
@@ -63,11 +63,11 @@ impl GlobMatcher {
         }
 
         Ok(GlobMatcher {
-            set: builder.build()?,
+            patterns: builder.build()?,
         })
     }
 
     pub fn matches(&self, path: impl AsRef<Path>) -> bool {
-        self.set.is_match(path)
+        self.patterns.is_match(path)
     }
 }

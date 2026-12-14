@@ -153,7 +153,7 @@ impl<'a> CargoLock<'a> {
         let after = LockGraph::parse(after.text)?;
 
         Ok(after
-            .local
+            .local_packages
             .keys()
             .filter(|name| before.closure(name) != after.closure(name))
             .map(|name| LockChange::Package(name.clone()))
@@ -161,11 +161,11 @@ impl<'a> CargoLock<'a> {
     }
 }
 
-type Key = (String, String, Option<String>);
+type PackageKey = (String, String, Option<String>);
 
 struct LockGraph {
-    dependencies: BTreeMap<Key, Vec<Key>>,
-    local: BTreeMap<String, Key>,
+    dependencies: BTreeMap<PackageKey, Vec<PackageKey>>,
+    local_packages: BTreeMap<String, PackageKey>,
 }
 
 impl LockGraph {
@@ -181,7 +181,7 @@ impl LockGraph {
             )
         };
         let mut dependencies = BTreeMap::new();
-        let mut local = BTreeMap::new();
+        let mut local_packages = BTreeMap::new();
 
         for package in &lockfile.packages {
             let package_key = key(&package.name, &package.version, &package.source);
@@ -192,7 +192,7 @@ impl LockGraph {
                 .collect();
 
             if package.source.is_none() {
-                local.insert(package.name.to_string(), package_key.clone());
+                local_packages.insert(package.name.to_string(), package_key.clone());
             }
 
             dependencies.insert(package_key, edges);
@@ -200,15 +200,15 @@ impl LockGraph {
 
         Ok(LockGraph {
             dependencies,
-            local,
+            local_packages,
         })
     }
 
-    fn closure(&self, name: &str) -> BTreeSet<Key> {
+    fn closure(&self, name: &str) -> BTreeSet<PackageKey> {
         let mut visits = BTreeSet::new();
         let mut external = BTreeSet::new();
         let mut stack = self
-            .local
+            .local_packages
             .get(name)
             .cloned()
             .into_iter()

@@ -1,0 +1,127 @@
+use core 1.0;
+use reman;
+
+/// Version control: the checkout's state, revisions, tags and the files of commits. reman opens the channel with the
+/// folder it runs in over the worker's standard input and output, and stops the worker when the run ends. Paths are
+/// relative to that folder. Revisions are commit ids or names such as tags and branches. A call covers a batch, such
+/// as every path at a revision.
+protocol RemanVcs = "reman-vcs" {
+    open Session;
+
+    // A batch of paths is sent in one message.
+    limit 64MiB;
+
+    flavour stdio {
+        max_message = 64MiB;
+    }
+
+    /// The worker.
+    provider Worker {
+        message ReadCheckout {
+            version_control: string,
+        } -> Result<ReadCheckoutResponse, Failure> timeout 120s
+        /// The commit each revision names, or null.
+        message ResolveRevisions {
+            version_control: string,
+            revisions: list<string>,
+        } -> Result<ResolveRevisionsResponse, Failure> timeout 30s
+        message CheckAncestors {
+            version_control: string,
+            pairs: list<CommitPair>,
+        } -> Result<Stream<Ancestry>, Failure> timeout 5m
+        /// The newest commit of `HEAD`'s history that changes each path, or null.
+        message FindLastCommits {
+            version_control: string,
+            paths: list<string>,
+        } -> Result<Stream<LastCommit>, Failure> timeout 5m
+        /// The paths that differ between each base and the working tree, uncommitted changes included.
+        message ReadChangedPaths {
+            version_control: string,
+            bases: list<string>,
+        } -> Result<Stream<ChangedPaths>, Failure> timeout 5m
+        /// The text of each path at the revision, or null where it is absent.
+        message ReadFiles {
+            version_control: string,
+            revision: string,
+            paths: list<string>,
+        } -> Result<Stream<FileText>, Failure> timeout 60s
+        /// The texts of the path along the first-parent history of the revision, newest first.
+        message ReadFileHistory {
+            version_control: string,
+            revision: string,
+            path: string,
+        } -> Result<Stream<FileHistorySpan>, Failure> timeout 5m
+        /// The commit each tag names, or null.
+        message ReadTags {
+            version_control: string,
+            tags: list<string>,
+        } -> Result<ReadTagsResponse, Failure> timeout 30s
+        /// Whether the index, or else the last commit, has each path.
+        message ReadIndex {
+            version_control: string,
+            paths: list<string>,
+        } -> Result<ReadIndexResponse, Failure> timeout 30s
+    }
+
+    /// reman.
+    client Reman {}
+}
+
+struct Session {
+    /// Absolute, in the platform's form.
+    folder: string,
+}
+
+struct ReadCheckoutResponse {
+    checkout: Checkout,
+}
+
+/// In the order of the request.
+struct ResolveRevisionsResponse {
+    commits: list<string?>,
+}
+
+/// In the order of the request.
+struct ReadTagsResponse {
+    commits: list<string?>,
+}
+
+/// In the order of the request.
+struct ReadIndexResponse {
+    presence: list<bool>,
+}
+
+/// One per pair, in the order of the request: whether its ancestor is in the history of its descendant.
+struct Ancestry {
+    is_ancestor: bool,
+}
+
+/// One per path, in the order of the request.
+struct LastCommit {
+    commit: string?,
+}
+
+/// One per base, in the order of the request.
+struct ChangedPaths {
+    paths: list<string>,
+}
+
+/// One per path, in the order of the request.
+struct FileText {
+    text: string?,
+}
+
+/// Newest first, as the walk finds them.
+struct FileHistorySpan {
+    span: FileSpan,
+}
+
+union Failure {
+    Error {
+        message: string,
+    },
+    /// The worker serves no version control of this name.
+    Unknown {
+        name: string,
+    },
+}

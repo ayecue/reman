@@ -4,16 +4,16 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use anyhow::{Context, Result, anyhow};
 
-use super::{Checkout, VersionControl};
+use super::{Checkout, FileSpan, VersionControl};
 
 type Snapshot = BTreeMap<PathBuf, Vec<u8>>;
 
 #[derive(Clone)]
 pub struct MemoryVcs {
-    state: Arc<Mutex<MemoryState>>,
+    state: Arc<Mutex<MemoryVcsState>>,
 }
 
-struct MemoryState {
+struct MemoryVcsState {
     worktree: PathBuf,
     commits: Vec<MemoryCommit>,
     tags: BTreeMap<String, usize>,
@@ -32,9 +32,11 @@ pub struct MemoryCheckout {
 }
 
 impl MemoryVcs {
+    pub const NAME: &str = "memory";
+
     pub fn new(worktree: &Path) -> Self {
         MemoryVcs {
-            state: Arc::new(Mutex::new(MemoryState {
+            state: Arc::new(Mutex::new(MemoryVcsState {
                 worktree: worktree.to_owned(),
                 commits: Vec::new(),
                 tags: BTreeMap::new(),
@@ -79,7 +81,7 @@ impl MemoryVcs {
         self.lock().remote_url = Some(url.to_owned());
     }
 
-    fn lock(&self) -> MutexGuard<'_, MemoryState> {
+    fn lock(&self) -> MutexGuard<'_, MemoryVcsState> {
         self.state.lock().unwrap_or_else(|error| error.into_inner())
     }
 
@@ -107,6 +109,10 @@ impl MemoryVcs {
 }
 
 impl VersionControl for MemoryVcs {
+    fn name(&self) -> &str {
+        Self::NAME
+    }
+
     fn open(&self, folder: &Path) -> Result<Box<dyn Checkout>> {
         let worktree = std::fs::canonicalize(&self.lock().worktree)?;
         let folder = std::fs::canonicalize(folder)?;
@@ -123,8 +129,13 @@ impl VersionControl for MemoryVcs {
 }
 
 impl MemoryCheckout {
-    fn index_of(&self, state: &MemoryState, revision: &str) -> Result<usize> {
-        let (name, back) = match revision.split_once('~') {
+    fn index_of(&self, state: &MemoryVcsState, revision: &str) -> Result<usize> {
+        self.find_index(state, revision)?
+            .with_context(|| format!("`{revision}` names no commit"))
+    }
+
+    fn find_index(&self, state: &MemoryVcsState, revision: &str) -> Result<Option<usize>> {
+        let (name, parent_count) = match revision.split_once('~') {
             Some((name, count)) => (name, count.parse::<usize>()?),
             None => (revision, 0),
         };
@@ -138,26 +149,30 @@ impl MemoryCheckout {
                     .position(|commit| name.len() >= 4 && commit.id.starts_with(name))
             }),
         };
-        let mut index = start.with_context(|| format!("`{revision}` names no commit"))?;
+        let Some(mut index) = start else {
+            return Ok(None);
+        };
 
-        for _ in 0..back {
-            index = state.commits[index]
-                .parent
-                .with_context(|| format!("`{revision}` names no commit"))?;
+        for _ in 0..parent_count {
+            let Some(parent) = state.commits[index].parent else {
+                return Ok(None);
+            };
+
+            index = parent;
         }
 
-        Ok(index)
+        Ok(Some(index))
     }
 
-    fn entry(files: &Snapshot, path: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    fn collect_files(files: &Snapshot, path: &Path) -> Vec<(PathBuf, Vec<u8>)> {
         files
             .iter()
             .filter(|(file, _)| file.starts_with(path))
-            .map(|(file, data)| (file.clone(), data.clone()))
+            .map(|(file, contents)| (file.clone(), contents.clone()))
             .collect()
     }
 
-    fn worktree_files(&self, state: &MemoryState) -> Result<Snapshot> {
+    fn worktree_files(&self, state: &MemoryVcsState) -> Result<Snapshot> {
         MemoryVcs::read_snapshot(&state.worktree)
     }
 
@@ -181,11 +196,12 @@ impl Checkout for MemoryCheckout {
         Ok(self.vcs.lock().worktree.clone())
     }
 
-    fn resolve(&self, revision: &str) -> Result<String> {
+    fn resolve(&self, revision: &str) -> Result<Option<String>> {
         let state = self.vcs.lock();
-        let index = self.index_of(&state, revision)?;
 
-        Ok(state.commits[index].id.clone())
+        Ok(self
+            .find_index(&state, revision)?
+            .map(|index| state.commits[index].id.clone()))
     }
 
     fn is_ancestor(&self, ancestor: &str, descendant: &str) -> Result<bool> {
@@ -211,10 +227,10 @@ impl Checkout for MemoryCheckout {
 
         while let Some(current) = index {
             let commit = &state.commits[current];
-            let entry = Self::entry(&commit.files, &path);
+            let files = Self::collect_files(&commit.files, &path);
             let changes_path = match commit.parent {
-                None => !entry.is_empty(),
-                Some(parent) => Self::entry(&state.commits[parent].files, &path) != entry,
+                None => !files.is_empty(),
+                Some(parent) => Self::collect_files(&state.commits[parent].files, &path) != files,
             };
 
             if changes_path {
@@ -241,7 +257,35 @@ impl Checkout for MemoryCheckout {
         Ok(commit
             .files
             .get(&self.prefix.join(path))
-            .map(|data| String::from_utf8_lossy(data).into_owned()))
+            .map(|contents| String::from_utf8_lossy(contents).into_owned()))
+    }
+
+    fn file_history(&self, revision: &str, path: &Path) -> Result<Vec<FileSpan>> {
+        let state = self.vcs.lock();
+        let path = self.prefix.join(path);
+        let mut spans = Vec::<FileSpan>::new();
+        let mut index = Some(self.index_of(&state, revision)?);
+
+        while let Some(current) = index {
+            let commit = &state.commits[current];
+            let text = commit
+                .files
+                .get(&path)
+                .map(|contents| String::from_utf8_lossy(contents).into_owned());
+
+            match spans.last_mut() {
+                Some(span) if span.text == text => span.oldest = commit.id.clone(),
+                _ => spans.push(FileSpan {
+                    newest: commit.id.clone(),
+                    oldest: commit.id.clone(),
+                    text,
+                }),
+            }
+
+            index = commit.parent;
+        }
+
+        Ok(spans)
     }
 
     fn tag_commit(&self, tag: &str) -> Result<Option<String>> {
@@ -251,10 +295,6 @@ impl Checkout for MemoryCheckout {
             .tags
             .get(tag)
             .map(|index| state.commits[*index].id.clone()))
-    }
-
-    fn has_tag(&self, tag: &str) -> Result<bool> {
-        Ok(self.vcs.lock().tags.contains_key(tag))
     }
 
     fn status(&self) -> Result<Vec<PathBuf>> {

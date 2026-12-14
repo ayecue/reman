@@ -1,12 +1,16 @@
+mod publication;
+mod registry;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
+pub use publication::DotnetPublication;
+pub use registry::NuGetRegistry;
 use reman_es_core::{DefaultTaskTable, FileTree, Package, PackageDiscovery};
-use reman_es_dotnet::{MsBuildFile, PackageFolder};
-use reman_pm_core::PackageManager;
+use reman_es_dotnet::{MsBuildFile, PackageFolder, Solution};
+use reman_pm_core::{PackageManager, PublishPlan, PublishRequest};
 
-/// A workspace has `Directory.Build.props`; each direct child containing projects is a package.
 pub struct DotnetCli;
 
 impl PackageManager for DotnetCli {
@@ -24,6 +28,18 @@ impl PackageManager for DotnetCli {
 
     fn detect(&self, _root: &Path, _workspace: &Path) -> Result<bool> {
         Ok(true)
+    }
+
+    fn registry(&self) -> Option<&str> {
+        Some(NuGetRegistry::NAME)
+    }
+
+    fn publish_plan(&self, request: &PublishRequest<'_>) -> Result<PublishPlan> {
+        DotnetPublication::create_plan(request, &self.build_folders())
+    }
+
+    fn package_file_name(&self, package: &Package) -> Option<String> {
+        DotnetPublication::name_file(package)
     }
 
     fn task_defaults(&self) -> Result<DefaultTaskTable> {
@@ -59,6 +75,20 @@ impl PackageDiscovery for DotnetCli {
 
     fn packages(&self, tree: &FileTree<'_>, workspace: &Path) -> Result<Vec<Package>> {
         let mut folders = BTreeMap::<PathBuf, Vec<PathBuf>>::new();
+
+        if let Some(solution) = Solution::find(tree.root(), workspace)? {
+            for project in solution.read_project_paths(tree.root())? {
+                folders
+                    .entry(project.parent().unwrap_or(Path::new("")).to_path_buf())
+                    .or_default()
+                    .push(project);
+            }
+
+            return folders
+                .into_iter()
+                .map(|(path, projects)| PackageFolder::new(path, projects).into_package(tree))
+                .collect();
+        }
 
         for project in tree.files(workspace, MsBuildFile::is_project) {
             let Ok(inside) = project.strip_prefix(workspace) else {

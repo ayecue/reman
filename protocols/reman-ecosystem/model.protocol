@@ -1,0 +1,109 @@
+use core 1.0;
+use reman;
+
+/// Ecosystems: their workspaces, packages, versions and default tasks. reman opens the channel with the repository
+/// root over the worker's standard input and output, and stops the worker when the run ends. A call covers a batch,
+/// such as the packages of every workspace of an ecosystem.
+protocol RemanEcosystem = "reman-ecosystem" {
+    open Session;
+
+    // A repository's file list is sent in one message.
+    limit 64MiB;
+
+    flavour stdio {
+        max_message = 64MiB;
+    }
+
+    /// The worker.
+    provider Worker {
+        message CheckOptions {
+            ecosystem: string,
+            options: Options,
+        } -> Result<CheckOptionsResponse, Failure> timeout 30s
+        /// For ecosystems that find their own packages.
+        message FindWorkspaces {
+            ecosystem: string,
+            build_folders: list<string>,
+            files: list<string>,
+        } -> Result<Stream<WorkspacePath>, Failure> timeout 60s
+        /// For ecosystems that find their own packages.
+        message ReadPackages {
+            ecosystem: string,
+            build_folders: list<string>,
+            workspaces: list<string>,
+        } -> Result<Stream<WorkspacePackages>, Failure> timeout 60s
+        message ReadVersionStates {
+            ecosystem: string,
+            packages: list<Package>,
+        } -> Result<Stream<PackageVersionState>, Failure> timeout 60s
+        /// Each change reads the writes of earlier changes.
+        message WriteVersions {
+            ecosystem: string,
+            build_folders: list<string>,
+            changes: list<VersionChange>,
+            /// Earlier writes of the run, which the worker reads instead of the files.
+            overlay: list<FileWrite>,
+        } -> Result<WriteVersionsResponse, Failure> timeout 120s
+        /// Locks the open versions of the packages in `folders`.
+        message CreateLockCommand {
+            ecosystem: string,
+            options: Options,
+            folders: list<string>,
+        } -> Result<CreateLockCommandResponse, Failure> timeout 30s
+        /// The version files that `reman init` writes for packages without a version.
+        message CreateVersionFiles {
+            ecosystem: string,
+            packages: list<Package>,
+        } -> Result<CreateVersionFilesResponse, Failure> timeout 30s
+    }
+
+    /// reman.
+    client Reman {}
+}
+
+struct Session {
+    /// Absolute, in the platform's form.
+    root: string,
+}
+
+struct CheckOptionsResponse {
+    /// Null when the options are valid.
+    problem: string?,
+}
+
+struct WriteVersionsResponse {
+    writes: list<FileWrite>,
+}
+
+struct CreateLockCommandResponse {
+    command: Command,
+}
+
+/// In the order of the request; null for a package that needs no version file.
+struct CreateVersionFilesResponse {
+    files: list<FileWrite?>,
+}
+
+struct WorkspacePath {
+    path: string,
+}
+
+/// One per workspace, in the order of the request.
+struct WorkspacePackages {
+    workspace: Workspace,
+}
+
+/// One per package, in the order of the request.
+struct PackageVersionState {
+    state: VersionState,
+}
+
+union Failure {
+    Error {
+        message: string,
+    },
+    /// The worker serves no ecosystem of this name.
+    Unknown {
+        name: string,
+    },
+}

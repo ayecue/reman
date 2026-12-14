@@ -1,8 +1,8 @@
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 
 #[test]
 fn should_replace_only_the_top_level_package_json_version() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_file("ts/pnpm-workspace.yaml", "packages:\n  - '*'\n")
@@ -12,9 +12,9 @@ fn should_replace_only_the_top_level_package_json_version() {
         .write_release_record()
         .commit()
         .write_change_file("site", &[("site", "minor")], "Site.");
-    Fixture::apply(&fixture.repository());
+    RepositoryFixture::apply(&fixture.repository());
 
-    let manifest = fixture.read("ts/site/package.json");
+    let manifest = fixture.read_file("ts/site/package.json");
 
     assert_eq!(
         manifest,

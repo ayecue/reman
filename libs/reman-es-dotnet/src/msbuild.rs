@@ -36,13 +36,13 @@ impl<'input> MsBuildFile<'input> {
         Ok(MsBuildFile { text, document })
     }
 
-    pub fn values<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> + 'a {
+    pub fn element_values<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> + 'a {
         self.elements(name)
             .filter_map(|node| node.text())
             .map(str::trim)
     }
 
-    pub fn attributes<'a>(
+    pub fn element_attributes<'a>(
         &'a self,
         element: &'a str,
         attribute: &'a str,
@@ -51,7 +51,7 @@ impl<'input> MsBuildFile<'input> {
             .filter_map(move |node| node.attribute(attribute))
     }
 
-    pub fn properties(&self) -> impl Iterator<Item = (&str, &str)> + '_ {
+    pub fn property_values(&self) -> impl Iterator<Item = (&str, &str)> + '_ {
         self.elements("PropertyGroup")
             .flat_map(|group| group.children().filter(Node::is_element))
             .filter_map(|property| Some((property.tag_name().name(), property.text()?.trim())))
@@ -106,8 +106,8 @@ impl<'input> MsBuildFile<'input> {
         Some(output)
     }
 
-    pub fn project_references(&self, directory: &Path, scope: Scope) -> Vec<Dependency> {
-        self.attributes("ProjectReference", "Include")
+    pub fn find_project_references(&self, directory: &Path, scope: Scope) -> Vec<Dependency> {
+        self.element_attributes("ProjectReference", "Include")
             .filter(|include| !include.contains("$("))
             .map(|include| {
                 let path = directory.join(include.replace('\\', "/"));

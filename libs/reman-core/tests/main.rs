@@ -9,3 +9,4 @@ mod release_readiness;
 mod repository;
 mod support;
 mod tasks;
+mod version_groups;

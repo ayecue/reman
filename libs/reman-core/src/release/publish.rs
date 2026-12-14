@@ -1,18 +1,24 @@
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail};
-use reman_es_core::PathExt;
-use reman_host_core::{Release, RemoteRepository};
-use reman_pm_core::{HttpClient, PublishCommand, Registry};
-use reman_vcs_core::{Checkout, CommitId};
+use reman_es_core::{Argument, Command as ReleaseCommand, PathExt};
+use reman_worker_manager::ExitDescription;
 use serde::Serialize;
 
-use super::VariableTable;
+use super::VariableSet;
+use super::assets::ReleaseAssetSet;
 use super::changelog::Changelog;
+use super::package_files::PackageFileFolder;
 use crate::changes::ReleaseRecord;
+use crate::checkout::{Checkout, CommitId};
+use crate::host::{Host, HostedRepository, Release, ReleaseState};
+use crate::package_manager::{PackageManager, PublishStep};
+use crate::registry::{Registry, UploadFailure};
 use crate::repository::Repository;
 
 #[derive(Debug, Serialize)]
@@ -32,20 +38,39 @@ pub struct PublishOptions {
     pub dry_run: bool,
     pub draft: bool,
     pub offline: bool,
-    pub variables: VariableTable,
+    pub variables: VariableSet,
+    /// A folder of package files to upload instead of packing the packages from their sources.
+    pub packages: Option<PathBuf>,
 }
 
 struct Upload<'a> {
     workspace: usize,
-    registry: &'a dyn Registry,
+    manager: &'a PackageManager,
+    registry: &'a Registry,
     nodes: Vec<usize>,
+    /// The package files of `--packages`, by node.
+    files: BTreeMap<usize, PathBuf>,
+}
+
+enum StepOutcome {
+    Complete,
+    Duplicate,
+    RateLimit(SystemTime),
+    Failure(String),
+}
+
+struct AppRelease {
+    index: usize,
+    tag: String,
+    assets: BTreeMap<String, PathBuf>,
 }
 
 pub struct Publisher<'a> {
     repository: &'a Repository,
     options: &'a PublishOptions,
-    git: Box<dyn Checkout>,
-    host_repository: Option<Box<dyn RemoteRepository>>,
+    git: Checkout,
+    host: Option<(&'a Host, String)>,
+    host_repository: Option<HostedRepository<'a>>,
     record: ReleaseRecord,
 }
 
@@ -60,14 +85,19 @@ impl<'a> Publisher<'a> {
                 folder.record_path().to_slash()
             );
         };
-        let host_repository = match repository.host() {
+        // A dry run offline creates nothing on the host, so it needs no hosted repository.
+        let host = match (options.dry_run, options.offline) {
+            (true, true) => None,
+            (true, false) => repository.host()?,
+            (false, _) => Some(repository.require_host()?),
+        };
+        let host_repository = match &host {
             Some((host, name)) if !options.offline => {
-                let token = host
-                    .token_variables()
-                    .iter()
-                    .find_map(|variable| options.variables.get(variable));
+                if let Some(token) = Self::find_variable(options, host.token_variables()) {
+                    host.set_token(&token)?;
+                }
 
-                Some(host.connect(name, token.as_deref())?)
+                Some(host.connect(name))
             }
             _ => None,
         };
@@ -76,6 +106,7 @@ impl<'a> Publisher<'a> {
             repository,
             options,
             git: repository.open_checkout()?,
+            host,
             host_repository,
             record,
         })
@@ -95,7 +126,34 @@ impl<'a> Publisher<'a> {
             )?;
         }
 
-        let uploads = self.find_uploads()?;
+        // The assets and package files are checked before anything is uploaded.
+        let apps = self
+            .repository
+            .projects()
+            .filter(|(_, node)| node.is_release_target())
+            .map(|(index, node)| {
+                let assets = node
+                    .project
+                    .as_ref()
+                    .map(|project| ReleaseAssetSet::collect(&self.repository.root, &project.assets))
+                    .transpose()
+                    .with_context(|| format!("the assets of {}", node.id))?
+                    .unwrap_or_default();
+
+                Ok(AppRelease {
+                    index,
+                    tag: self
+                        .repository
+                        .tag(index, &self.check_record_version(index)?),
+                    assets,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut uploads = self.find_uploads()?;
+
+        if let Some(folder) = &self.options.packages {
+            self.assign_package_files(&mut uploads, &PackageFileFolder::read(folder)?)?;
+        }
 
         self.check_tokens(&uploads, log)?;
 
@@ -104,17 +162,46 @@ impl<'a> Publisher<'a> {
         }
 
         let commit = self.git.head()?;
+        let states = self.read_release_states(&apps)?;
         let mut publications = Vec::new();
 
-        for (index, node) in self.repository.projects() {
-            if node.is_release_target()
-                && let Some(publication) = self.publish_app(index, &commit, log)?
-            {
+        for app in &apps {
+            if let Some(publication) = self.publish_app(app, &commit, states.get(&app.tag), log)? {
                 publications.push(publication);
             }
         }
 
         Ok(publications)
+    }
+
+    fn assign_package_files(
+        &self,
+        uploads: &mut [Upload<'_>],
+        folder: &PackageFileFolder,
+    ) -> Result<()> {
+        let mut names = Vec::new();
+
+        for upload in uploads.iter() {
+            let packages = upload
+                .nodes
+                .iter()
+                .map(|node| &self.repository.nodes[*node].package)
+                .collect::<Vec<_>>();
+
+            names.extend(upload.manager.name_package_files(&packages)?);
+        }
+
+        let mut files = folder.assign(&names)?.into_iter();
+
+        for upload in uploads {
+            for node in &upload.nodes {
+                if let Some(file) = files.next().flatten() {
+                    upload.files.insert(*node, file);
+                }
+            }
+        }
+
+        Ok(())
     }
 
     fn find_uploads(&self) -> Result<Vec<Upload<'a>>> {
@@ -123,19 +210,32 @@ impl<'a> Publisher<'a> {
         for node_index in self.repository.node_order() {
             let node = &self.repository.nodes[node_index];
             let workspace = &self.repository.workspaces[node.workspace];
-            let publishes = self
-                .repository
-                .languages
-                .get(&node.language)
-                .is_some_and(|table| table.publish);
-            let Some(registry) = workspace
+            let table = self.repository.languages.get(&node.language);
+            let publishes = table.is_some_and(|table| table.publish);
+            let Some((manager, registry)) = workspace
                 .package_manager
                 .as_ref()
-                .and_then(|manager| manager.registry())
+                .and_then(|manager| {
+                    let registry = table
+                        .and_then(|table| table.registry.as_deref())
+                        .or(manager.registry())?;
+
+                    Some((manager, registry))
+                })
                 .filter(|_| publishes && node.is_project() && !node.package.is_private)
             else {
                 continue;
             };
+            let registry = self
+                .repository
+                .reman
+                .find_registry(registry)
+                .with_context(|| {
+                    format!(
+                        "{} publishes to {registry}, which no worker serves",
+                        manager.name()
+                    )
+                })?;
 
             self.check_record_version(node_index)?;
 
@@ -146,8 +246,10 @@ impl<'a> Publisher<'a> {
                 Some(upload) => upload.nodes.push(node_index),
                 None => uploads.push(Upload {
                     workspace: node.workspace,
+                    manager,
                     registry,
                     nodes: vec![node_index],
+                    files: BTreeMap::new(),
                 }),
             }
         }
@@ -156,9 +258,24 @@ impl<'a> Publisher<'a> {
     }
 
     fn check_tokens(&self, uploads: &[Upload<'_>], log: &mut dyn std::io::Write) -> Result<()> {
-        let mut token_requirements = Vec::<(String, &[&str])>::new();
+        let mut token_requirements = Vec::<(String, &[String])>::new();
 
         for upload in uploads {
+            if let Some(variable) = upload
+                .registry
+                .identity_variables()
+                .iter()
+                .find(|variable| self.options.variables.resolve(variable).is_some())
+            {
+                writeln!(
+                    log,
+                    "{} uploads through the CI's identity ({variable} is set), without a token",
+                    upload.registry.name()
+                )?;
+
+                continue;
+            }
+
             if !token_requirements
                 .iter()
                 .any(|(name, _)| name == upload.registry.name())
@@ -170,14 +287,8 @@ impl<'a> Publisher<'a> {
             }
         }
 
-        match self.repository.host() {
-            Some((host, _)) => {
-                token_requirements.push((host.name().to_owned(), host.token_variables()));
-            }
-            None if !self.options.dry_run => {
-                bail!("publishing needs a host: link one and name its repository in [repository]")
-            }
-            None => {}
+        if let Some(host) = self.find_token_host() {
+            token_requirements.push((host.name().to_owned(), host.token_variables()));
         }
 
         let unavailable_tokens = token_requirements
@@ -186,7 +297,7 @@ impl<'a> Publisher<'a> {
                 !variables.is_empty()
                     && variables
                         .iter()
-                        .all(|variable| self.options.variables.get(variable).is_none())
+                        .all(|variable| self.options.variables.resolve(variable).is_none())
             })
             .map(|(name, variables)| format!("{} ({name})", variables.join(" or ")))
             .collect::<Vec<_>>();
@@ -196,11 +307,11 @@ impl<'a> Publisher<'a> {
         }
 
         let source = self.options.variables.path().map_or_else(
-            || "the environment leaves".to_owned(),
-            |path| format!("the environment and {} leave", path.display()),
+            || "the environment does".to_owned(),
+            |path| format!("the environment and {} do", path.display()),
         );
         let message = format!(
-            "publishing needs {}, which {source} unset",
+            "publishing needs {}, but {source} not set them",
             unavailable_tokens.join(", ")
         );
 
@@ -213,75 +324,170 @@ impl<'a> Publisher<'a> {
         bail!(message)
     }
 
+    /// After a failed step reman looks the packages up again: a rate limit waits and uploads what the registry
+    /// lacks, a version the registry has counts as published, and any other failure stops unless the registry has
+    /// the step's packages after all.
     fn upload(&self, upload: &Upload<'_>, log: &mut dyn std::io::Write) -> Result<()> {
         let workspace = &self.repository.workspaces[upload.workspace];
         let registry = upload.registry.name();
-        let workspace_path = workspace.path.to_slash();
-        let absolute_workspace_path = self.repository.root.join(&workspace.path);
+        let token = Self::find_variable(self.options, upload.registry.token_variables());
+        let output = Self::create_output_path();
         let mut absent = self.find_absent(upload, log)?;
-        let mut is_prepared = false;
+        let mut is_output_ready = false;
 
-        while !absent.is_empty() {
+        'upload: while !absent.is_empty() {
             let packages = absent
                 .iter()
-                .map(|node| &self.repository.nodes[*node].package)
+                .map(|node| {
+                    (
+                        &self.repository.nodes[*node].package,
+                        upload.files.get(node).cloned(),
+                    )
+                })
                 .collect::<Vec<_>>();
-            let command = upload.registry.publish_command(&packages);
+            let plan = upload
+                .manager
+                .create_publish_plan(registry, &workspace.path, &packages, &output)
+                .with_context(|| format!("planning the upload to {registry}"))?;
 
             writeln!(
                 log,
-                "{}upload to {registry}: {}\n  in {}: {}",
+                "{}upload to {registry}: {}",
                 if self.options.dry_run { "would " } else { "" },
                 self.format_packages(&absent),
-                if workspace_path.is_empty() {
-                    "."
-                } else {
-                    &workspace_path
-                },
-                command.format()
             )?;
+
+            for command in plan.steps.iter().flat_map(|step| &step.commands) {
+                writeln!(
+                    log,
+                    "  in {}: {}",
+                    command.describe_folder(),
+                    command.format()
+                )?;
+            }
 
             if self.options.dry_run {
                 return Ok(());
             }
 
-            if !is_prepared {
-                upload
-                    .registry
-                    .prepare_publish(&absolute_workspace_path, &packages)
-                    .with_context(|| format!("preparing the upload to {registry}"))?;
-                is_prepared = true;
+            if !is_output_ready {
+                for removal in &plan.removals {
+                    Self::remove(removal)
+                        .with_context(|| format!("preparing the upload to {registry}"))?;
+                }
+
+                std::fs::create_dir_all(&output)
+                    .with_context(|| format!("creating {}", output.display()))?;
+                is_output_ready = true;
             }
 
-            let (status, stderr) = self.run_publish_command(&command, &absolute_workspace_path)?;
-
-            if status.success() {
-                return Ok(());
+            for (path, text) in &plan.files {
+                std::fs::write(path, text)
+                    .with_context(|| format!("writing {}", path.display()))?;
             }
 
-            let Some(retry_time) = upload
-                .registry
-                .parse_retry_time(&stderr)
-                .filter(|_| !self.options.offline)
-            else {
-                bail!("`{}` failed ({status})", command.format());
-            };
+            for step in &plan.steps {
+                match self.run_step(step, upload, token.as_deref())? {
+                    StepOutcome::Complete => {}
+                    StepOutcome::Duplicate => {
+                        writeln!(log, "{registry} has {} already", step.packages.join(", "))?;
+                    }
+                    StepOutcome::RateLimit(retry_time) => {
+                        writeln!(
+                            log,
+                            "{registry} limits uploads: waiting until {} to upload the packages it lacks",
+                            jiff::Timestamp::try_from(retry_time)?
+                        )?;
+                        std::thread::sleep(
+                            retry_time
+                                .duration_since(SystemTime::now())
+                                .unwrap_or_default()
+                                + Self::RETRY_MARGIN,
+                        );
+                        absent = self.find_absent(upload, log)?;
 
-            writeln!(
-                log,
-                "{registry} limits uploads: waiting until {} to upload the packages it lacks",
-                jiff::Timestamp::try_from(retry_time)?
-            )?;
-            std::thread::sleep(
-                retry_time
-                    .duration_since(SystemTime::now())
-                    .unwrap_or_default()
-                    + Self::RETRY_MARGIN,
-            );
-            absent = self.find_absent(upload, log)?;
+                        continue 'upload;
+                    }
+                    StepOutcome::Failure(failure) => {
+                        absent = self.find_absent(upload, log)?;
+
+                        if absent.iter().any(|node| {
+                            step.packages
+                                .contains(&self.repository.nodes[*node].package.name)
+                        }) {
+                            bail!(failure);
+                        }
+
+                        writeln!(
+                            log,
+                            "{failure}, but {registry} has {} now",
+                            step.packages.join(", ")
+                        )?;
+                    }
+                }
+            }
+
+            break;
+        }
+
+        if is_output_ready {
+            Self::remove(&output)?;
         }
 
         Ok(())
+    }
+
+    fn run_step(
+        &self,
+        step: &PublishStep,
+        upload: &Upload<'_>,
+        token: Option<&str>,
+    ) -> Result<StepOutcome> {
+        for command in &step.commands {
+            let (status, stderr) = self.run_command(command, upload.registry, token)?;
+
+            if status.success() {
+                continue;
+            }
+
+            let failure = format!(
+                "`{}` failed ({})",
+                command.format(),
+                ExitDescription::from_status(status)
+            );
+
+            return Ok(match upload.registry.classify_failure(&stderr)? {
+                UploadFailure::Duplicate => StepOutcome::Duplicate,
+                UploadFailure::RateLimit(retry_time) if !self.options.offline => {
+                    StepOutcome::RateLimit(retry_time)
+                }
+                UploadFailure::RateLimit(_) | UploadFailure::Other => StepOutcome::Failure(failure),
+            });
+        }
+
+        Ok(StepOutcome::Complete)
+    }
+
+    /// Unique temporary folder for one upload's package files.
+    fn create_output_path() -> PathBuf {
+        static UPLOAD_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+        std::env::temp_dir().join("reman-packages").join(format!(
+            "{}-{}",
+            std::process::id(),
+            UPLOAD_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ))
+    }
+
+    fn remove(path: &Path) -> Result<()> {
+        if path.is_dir() {
+            std::fs::remove_dir_all(path)
+        } else if path.exists() {
+            std::fs::remove_file(path)
+        } else {
+            return Ok(());
+        }
+        .with_context(|| format!("removing {}", path.display()))
     }
 
     fn find_absent(&self, upload: &Upload<'_>, log: &mut dyn std::io::Write) -> Result<Vec<usize>> {
@@ -296,24 +502,36 @@ impl<'a> Publisher<'a> {
             return Ok(upload.nodes.clone());
         }
 
-        let http = HttpClient::new();
-        let mut absent = Vec::new();
-        let mut present = Vec::new();
-
-        for &node in &upload.nodes {
-            let package = &self.repository.nodes[node].package;
-            let version = package.version.as_deref().unwrap_or("");
-
-            if upload
-                .registry
-                .has_version(&http, package, version)
-                .with_context(|| format!("looking up {} {version} on {registry}", package.name))?
-            {
-                present.push(node);
-            } else {
-                absent.push(node);
-            }
+        if let Some(token) = Self::find_variable(self.options, upload.registry.token_variables()) {
+            upload.registry.set_token(&token)?;
         }
+
+        let packages = upload
+            .nodes
+            .iter()
+            .map(|node| {
+                let package = &self.repository.nodes[*node].package;
+
+                (
+                    package.name.as_str(),
+                    package.version.as_deref().unwrap_or_default(),
+                )
+            })
+            .collect::<Vec<_>>();
+        let presence = upload.registry.look_up(&packages)?;
+        let (present, absent) = upload
+            .nodes
+            .iter()
+            .zip(presence)
+            .partition::<Vec<_>, _>(|(_, is_present)| *is_present);
+        let present = present
+            .into_iter()
+            .map(|(node, _)| *node)
+            .collect::<Vec<_>>();
+        let absent = absent
+            .into_iter()
+            .map(|(node, _)| *node)
+            .collect::<Vec<_>>();
 
         if !present.is_empty() {
             writeln!(log, "{registry} has {}", self.format_packages(&present))?;
@@ -338,20 +556,45 @@ impl<'a> Publisher<'a> {
             .join(", ")
     }
 
-    fn run_publish_command(
+    fn find_variable(options: &PublishOptions, variables: &[String]) -> Option<String> {
+        variables
+            .iter()
+            .find_map(|variable| options.variables.resolve(variable))
+    }
+
+    /// Each token variable of the registry contains its token, for configurations that read one of them.
+    fn run_command(
         &self,
-        command: &PublishCommand,
-        workspace: &Path,
+        command: &ReleaseCommand,
+        registry: &Registry,
+        token: Option<&str>,
     ) -> Result<(ExitStatus, String)> {
-        let arguments = &command.arguments;
-        let mut child = Command::new(&arguments[0])
-            .args(&arguments[1..])
-            .current_dir(workspace)
+        let arguments = command
+            .arguments
+            .iter()
+            .map(|argument| match argument {
+                Argument::Text(text) => Ok(text.clone()),
+                Argument::Variable(name) => {
+                    self.options.variables.resolve(name).with_context(|| {
+                        format!("`{}` needs {name}, which is unset", command.format())
+                    })
+                }
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut child = Command::new(&command.program)
+            .args(&arguments)
+            .current_dir(self.repository.root.join(&command.folder))
             .envs(self.options.variables.file_variables())
-            .envs(command.environment_overrides.iter().cloned())
+            .envs(token.into_iter().flat_map(|token| {
+                registry
+                    .token_variables()
+                    .iter()
+                    .map(move |variable| (variable.as_str(), token))
+            }))
+            .envs(command.environment.iter().cloned())
             .stderr(Stdio::piped())
             .spawn()
-            .with_context(|| format!("running {}", arguments[0]))?;
+            .with_context(|| format!("running {}", command.program))?;
         let mut child_stderr = child
             .stderr
             .take()
@@ -372,7 +615,7 @@ impl<'a> Publisher<'a> {
 
         let status = child
             .wait()
-            .with_context(|| format!("running {}", arguments[0]))?;
+            .with_context(|| format!("running {}", command.program))?;
 
         Ok((status, String::from_utf8_lossy(&stderr).into_owned()))
     }
@@ -396,15 +639,52 @@ impl<'a> Publisher<'a> {
         Ok(version)
     }
 
+    /// The host whose token a real run needs: the resolved one, or offline the one `[repository] host` names.
+    fn find_token_host(&self) -> Option<&Host> {
+        match &self.host {
+            Some((host, _)) => Some(host),
+            None => self
+                .repository
+                .settings
+                .host
+                .as_deref()
+                .and_then(|name| self.repository.reman.find_host(name))
+                .map(|host| &**host),
+        }
+    }
+
+    fn describe_host_repository(&self) -> String {
+        match &self.host {
+            Some((_, repository)) => repository.clone(),
+            None if self.options.offline => {
+                "the host (its repository isn't resolved offline)".to_owned()
+            }
+            None => "no host".to_owned(),
+        }
+    }
+
+    /// The state of each app's tag and release on the host, in one call; empty offline.
+    fn read_release_states(&self, apps: &[AppRelease]) -> Result<BTreeMap<String, ReleaseState>> {
+        let Some(host_repository) = &self.host_repository else {
+            return Ok(BTreeMap::new());
+        };
+        let tags = apps.iter().map(|app| app.tag.clone()).collect::<Vec<_>>();
+        let states = host_repository.read_releases(&tags)?;
+
+        Ok(tags.into_iter().zip(states).collect())
+    }
+
+    /// `state` is the host's; `None` offline.
     fn publish_app(
         &self,
-        index: usize,
+        app: &AppRelease,
         commit: &str,
+        state: Option<&ReleaseState>,
         log: &mut dyn std::io::Write,
     ) -> Result<Option<Publication>> {
-        let node = &self.repository.nodes[index];
-        let version = self.check_record_version(index)?;
-        let tag = self.repository.tag(index, &version);
+        let node = &self.repository.nodes[app.index];
+        let version = self.check_record_version(app.index)?;
+        let tag = app.tag.clone();
         let latest = node.project.as_ref().is_some_and(|project| project.latest);
         let publication = Publication {
             id: node.id.clone(),
@@ -461,11 +741,12 @@ impl<'a> Publisher<'a> {
                 return Ok(None);
             }
 
-            let Some(host_repository) = &self.host_repository else {
+            let (Some(host_repository), Some(state)) = (&self.host_repository, state) else {
                 writeln!(
                     log,
                     "tagged at HEAD already: {tag} (its release is not looked up offline)"
                 )?;
+                self.upload_assets(app, &[], log)?;
 
                 return Ok(Some(Publication {
                     is_new: false,
@@ -473,8 +754,9 @@ impl<'a> Publisher<'a> {
                 }));
             };
 
-            if host_repository.has_release(&tag)? {
+            if state.has_release {
                 writeln!(log, "tagged and released at HEAD already: {tag}")?;
+                self.upload_assets(app, &state.assets, log)?;
 
                 return Ok(Some(Publication {
                     is_new: false,
@@ -488,18 +770,20 @@ impl<'a> Publisher<'a> {
             )?;
 
             if !self.options.dry_run {
-                host_repository.create_release(&release)?;
+                host_repository.create_releases(&[release])?;
             }
+
+            self.upload_assets(app, &state.assets, log)?;
 
             return Ok(Some(publication));
         }
 
-        if self.has_tag(&tag)? {
+        if state.is_some_and(|state| state.has_tag) {
             bail!(
                 "{} has the tag {tag}, which the checkout lacks: fetch the tags (`git fetch --tags`) and publish again",
-                self.repository
-                    .host()
-                    .map_or("the host", |(_, repository)| repository)
+                self.host
+                    .as_ref()
+                    .map_or("the host", |(_, repository)| repository.as_str())
             );
         }
 
@@ -507,9 +791,7 @@ impl<'a> Publisher<'a> {
             log,
             "{log_action}tag {tag} at {} and release \"{title}\" on {}{release_attributes}",
             CommitId::short(commit),
-            self.repository
-                .host()
-                .map_or("no host", |(_, repository)| repository),
+            self.describe_host_repository(),
         )?;
 
         if !self.options.dry_run {
@@ -518,16 +800,46 @@ impl<'a> Publisher<'a> {
                 .as_ref()
                 .context("publishing needs the host (drop --offline)")?;
 
-            host_repository.create_tag(&release)?;
-            host_repository.create_release(&release)?;
+            host_repository.create_tags(std::slice::from_ref(&release))?;
+            host_repository.create_releases(&[release])?;
         }
+
+        self.upload_assets(app, &[], log)?;
 
         Ok(Some(publication))
     }
 
-    fn has_tag(&self, tag: &str) -> Result<bool> {
+    /// Uploads the assets the release lacks; an asset of the release's name stays, never replaced.
+    fn upload_assets(
+        &self,
+        app: &AppRelease,
+        release_assets: &[String],
+        log: &mut dyn std::io::Write,
+    ) -> Result<()> {
+        let mut uploads = Vec::new();
+
+        for (name, path) in &app.assets {
+            if release_assets.contains(name) {
+                writeln!(log, "the release {} has the asset {name} already", app.tag)?;
+            } else {
+                writeln!(
+                    log,
+                    "{}upload the asset {name} ({}) to {}",
+                    if self.options.dry_run { "would " } else { "" },
+                    path.to_slash(),
+                    app.tag
+                )?;
+                uploads.push((name.clone(), self.repository.root.join(path)));
+            }
+        }
+
+        if self.options.dry_run || uploads.is_empty() {
+            return Ok(());
+        }
+
         self.host_repository
             .as_ref()
-            .map_or(Ok(false), |host_repository| host_repository.has_tag(tag))
+            .context("uploading assets needs the host (drop --offline)")?
+            .upload_assets(&app.tag, &uploads)
     }
 }

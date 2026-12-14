@@ -8,14 +8,15 @@ use anyhow::{Context, Result, anyhow, bail};
 pub use graph::{Edge, Input, Via};
 use indexmap::IndexMap;
 pub use node::{Node, Workspace};
-use reman_es_core::{FileTree, PathExt};
-use reman_host_core::Host;
-use reman_vcs_core::Checkout;
+use reman_es_core::{FileTree, GlobMatcher, Package, PathExt, VersionSource};
 
 use crate::changes::ChangeFolder;
+use crate::checkout::Checkout;
 use crate::config::{
-    self, File, LanguageTable, ProjectBase, RepositoryTable, Select, TaskTable, WorkspaceTable,
+    self, File, LanguageTable, ProjectDefaults, RepositoryTable, Select, TaskTable,
+    VersionGroupTable, WorkspaceList, WorkspaceTable,
 };
+use crate::host::Host;
 use crate::language::Language;
 use crate::reman::Reman;
 
@@ -48,11 +49,14 @@ impl Problem {
     }
 }
 
-impl Repository {
-    pub fn find(reman: &Reman, start: &Path) -> Result<Self> {
-        Self::load_with(reman, &Self::find_root(start)?, &[])
-    }
+struct WorkspaceSpec<'f> {
+    folder: PathBuf,
+    origin: PathBuf,
+    table: &'f WorkspaceTable,
+    tasks: IndexMap<String, TaskTable>,
+}
 
+impl Repository {
     pub fn find_root(start: &Path) -> Result<PathBuf> {
         let mut folder = (std::env::current_dir()?.join(start)).normalize();
 
@@ -86,9 +90,7 @@ impl Repository {
             bail!("the root reman.toml declares no [project]");
         }
 
-        let reman = &reman.with_plugins(&root, &root_file.plugins)?;
-
-        Self::check_hosts(reman, &settings)?;
+        Self::check_workers(reman, &settings)?;
 
         let mut languages = IndexMap::new();
 
@@ -107,20 +109,20 @@ impl Repository {
 
         Self::check_task_languages(reman, &root_file.tasks, Path::new(config::FILE_NAME))?;
 
-        let root_defaults = ProjectBase::create_root_defaults()
+        let root_defaults = ProjectDefaults::create_root_defaults()
             .overlay(settings.project.as_ref(), Path::new(config::FILE_NAME));
-        let mut workspaces = Vec::new();
+        let mut specs = Vec::new();
 
         // The root's tasks are the repository's; `[languages.<name>.tasks]` add tasks to a workspace at the root.
-        if let Some(workspace) = &root_file.workspace {
-            workspaces.push(Self::create_workspace(
-                reman,
-                &languages,
-                &root_defaults,
-                (&root, Path::new(""), Path::new(config::FILE_NAME)),
-                workspace,
-                IndexMap::new(),
-            )?);
+        Self::check_workspace_languages(&root_file.workspace, Path::new(config::FILE_NAME))?;
+
+        for workspace in &root_file.workspace.0 {
+            specs.push(WorkspaceSpec {
+                folder: PathBuf::new(),
+                origin: PathBuf::from(config::FILE_NAME),
+                table: workspace,
+                tasks: IndexMap::new(),
+            });
         }
 
         for (folder, (path, file)) in &files {
@@ -132,45 +134,49 @@ impl Repository {
                 bail!("{}: only the root declares [languages]", path.to_slash());
             }
 
-            if !file.plugins.is_empty() {
-                bail!("{}: only the root declares [plugins]", path.to_slash());
+            if !file.catalogs.is_empty() {
+                bail!("{}: only the root declares [catalogs]", path.to_slash());
+            }
+
+            if !file.version_groups.is_empty() {
+                bail!(
+                    "{}: only the root declares [version-groups]",
+                    path.to_slash()
+                );
             }
 
             Self::check_task_languages(reman, &file.tasks, path)?;
 
-            if let Some(workspace) = &file.workspace {
-                workspaces.push(Self::create_workspace(
-                    reman,
-                    &languages,
-                    &root_defaults,
-                    (&root, folder, path),
-                    workspace,
-                    if file.project.is_none() {
+            Self::check_workspace_languages(&file.workspace, path)?;
+
+            if file.workspace.0.len() > 1 && file.project.is_none() && !file.tasks.is_empty() {
+                bail!(
+                    "{}: the [tasks] of several workspaces in one file would run in each; declare them in the root's [languages.<name>.tasks]",
+                    path.to_slash()
+                );
+            }
+
+            for workspace in &file.workspace.0 {
+                specs.push(WorkspaceSpec {
+                    folder: folder.clone(),
+                    origin: path.clone(),
+                    table: workspace,
+                    tasks: if file.project.is_none() {
                         file.tasks.clone()
                     } else {
                         IndexMap::new()
                     },
-                )?);
+                });
             }
         }
+
+        let workspaces = Self::create_workspaces(reman, &languages, &root_defaults, specs)?;
+        let packages = Self::read_packages(reman, &workspaces)?;
 
         let mut nodes: Vec<Node> = Vec::new();
         let mut by_path = BTreeMap::<PathBuf, usize>::new();
 
-        let tree = reman.tree(&root);
-
-        for (index, workspace) in workspaces.iter().enumerate() {
-            let packages = workspace
-                .discovery()?
-                .packages(&tree, &workspace.path)
-                .with_context(|| {
-                    format!(
-                        "reading the {} workspace {}",
-                        workspace.language,
-                        workspace.path.to_slash()
-                    )
-                })?;
-
+        for (index, (workspace, packages)) in workspaces.iter().zip(packages).enumerate() {
             for package in packages {
                 if let Some(other) = by_path.get(&package.path) {
                     bail!(
@@ -200,6 +206,7 @@ impl Repository {
                     language: workspace.language.clone(),
                     workspace: index,
                     defaults: workspace.defaults.clone(),
+                    version_group: package.version_group.clone(),
                     package,
                     project,
                     tasks,
@@ -212,6 +219,8 @@ impl Repository {
         if let Some(node) = nodes.iter().find(|node| !ids.insert(node.id.as_str())) {
             bail!("two packages are {}", node.id);
         }
+
+        Self::assign_version_groups(&mut nodes, &root_file.version_groups)?;
 
         let problems = files
             .iter()
@@ -247,9 +256,119 @@ impl Repository {
         Ok(repository)
     }
 
+    fn check_workspace_languages(workspaces: &WorkspaceList, path: &Path) -> Result<()> {
+        for (index, workspace) in workspaces.0.iter().enumerate() {
+            if workspaces.0[..index]
+                .iter()
+                .any(|other| other.language == workspace.language)
+            {
+                bail!(
+                    "{}: two workspaces of the language {}",
+                    path.to_slash(),
+                    workspace.language
+                );
+            }
+        }
+
+        Ok(())
+    }
+
+    /// A project matches at most one `[version-groups]` table. An ecosystem's group joins its projects and all its
+    /// packages into that table's group, so their shared version is written once.
+    fn assign_version_groups(
+        nodes: &mut [Node],
+        groups: &IndexMap<String, VersionGroupTable>,
+    ) -> Result<()> {
+        let matchers = groups
+            .iter()
+            .map(|(name, group)| {
+                GlobMatcher::new(&group.projects)
+                    .map(|matcher| (name, matcher))
+                    .with_context(|| format!("[version-groups.{name}]"))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut project_groups = BTreeMap::<usize, &String>::new();
+
+        for (index, node) in nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| node.is_project())
+        {
+            let group_names = matchers
+                .iter()
+                .filter(|(_, matcher)| matcher.matches(&node.id))
+                .map(|(name, _)| *name)
+                .collect::<Vec<_>>();
+
+            match group_names.as_slice() {
+                [] => {}
+                [name] if node.language.version_source() == VersionSource::History => bail!(
+                    "{} is versioned by its history, so the version group {name} can't give it a version",
+                    node.id
+                ),
+                [name] => {
+                    project_groups.insert(index, name);
+                }
+                _ => bail!(
+                    "{} is in the version groups {}: a project belongs to one",
+                    node.id,
+                    group_names
+                        .iter()
+                        .map(|name| name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" and ")
+                ),
+            }
+        }
+
+        if let Some((name, _)) = groups
+            .iter()
+            .find(|(name, _)| !project_groups.values().any(|other| other == name))
+        {
+            bail!("[version-groups.{name}] matches no project");
+        }
+
+        let mut ecosystem_group_parents = BTreeMap::<String, &String>::new();
+
+        for (index, name) in &project_groups {
+            let Some(group) = nodes[*index].package.version_group.clone() else {
+                continue;
+            };
+
+            if let Some(other) = ecosystem_group_parents
+                .insert(group.clone(), name)
+                .filter(|other| other != name)
+            {
+                bail!(
+                    "the packages of {group} share one version but are in the version groups {other} and {name}"
+                );
+            }
+        }
+
+        for (index, node) in nodes.iter_mut().enumerate() {
+            let joint_group = node
+                .package
+                .version_group
+                .as_deref()
+                .and_then(|group| ecosystem_group_parents.get(group));
+
+            if let Some(name) = project_groups.get(&index).or(joint_group) {
+                node.version_group = Some((*name).clone());
+            }
+        }
+
+        Ok(())
+    }
+
     pub fn resolve(&self, name: &str) -> Result<usize> {
+        self.find_node(name)?
+            .with_context(|| format!("no package is `{name}`"))
+    }
+
+    /// `None` when no package has the id or name; an error when several have the name.
+    pub fn find_node(&self, name: &str) -> Result<Option<usize>> {
         if let Some(index) = self.nodes.iter().position(|node| node.id == name) {
-            return Ok(index);
+            return Ok(Some(index));
         }
 
         let matches = self
@@ -260,8 +379,8 @@ impl Repository {
             .collect::<Vec<_>>();
 
         match matches.as_slice() {
-            [(index, _)] => Ok(*index),
-            [] => bail!("no package is `{name}`"),
+            [(index, _)] => Ok(Some(*index)),
+            [] => Ok(None),
             _ => bail!(
                 "`{name}` is ambiguous: {}",
                 matches
@@ -304,14 +423,56 @@ impl Repository {
         self.reman.tree(&self.root)
     }
 
-    pub fn open_checkout(&self) -> Result<Box<dyn Checkout>> {
-        self.reman.open(&self.root)
+    pub fn open_checkout(&self) -> Result<Checkout> {
+        self.reman.open(Some(&self.settings.vcs))
     }
 
-    pub fn host(&self) -> Option<(&dyn Host, &str)> {
-        self.settings.hosts.iter().find_map(|(name, repository)| {
-            Some((&**self.reman.find_host(name)?, repository.as_str()?))
-        })
+    /// The configured host, or the one whose worker recognizes the remote `origin`, and the hosted repository the
+    /// remote names; `None` without a remote that a host recognizes.
+    pub fn host(&self) -> Result<Option<(&Host, String)>> {
+        let remote_url = self.open_checkout()?.remote_url()?;
+
+        if let Some(name) = &self.settings.host {
+            let host = self
+                .reman
+                .find_host(name)
+                .with_context(|| format!("no worker serves the host `{name}`"))?;
+            let remote_url = remote_url.with_context(|| {
+                format!("the repository has no remote `origin` for its host {name}")
+            })?;
+            let repository = host.find_repository(&remote_url)?.with_context(|| {
+                format!("the remote `origin`, {remote_url}, names no repository on {name}")
+            })?;
+
+            return Ok(Some((&**host, repository)));
+        }
+
+        let Some(remote_url) = remote_url else {
+            return Ok(None);
+        };
+
+        for host in self.reman.hosts() {
+            if let Some(repository) = host.find_repository(&remote_url)? {
+                return Ok(Some((&**host, repository)));
+            }
+        }
+
+        Ok(None)
+    }
+
+    pub fn require_host(&self) -> Result<(&Host, String)> {
+        if let Some(host) = self.host()? {
+            return Ok(host);
+        }
+
+        match self.open_checkout()?.remote_url()? {
+            Some(remote_url) => bail!(
+                "no host's worker recognizes the remote `origin`, {remote_url}: point it at a hosted repository, or name the host in [repository] host"
+            ),
+            None => bail!(
+                "the repository has no remote `origin`, which names its hosted repository: add one"
+            ),
+        }
     }
 
     pub fn workspace_paths(&self, language: &Language) -> Vec<PathBuf> {
@@ -332,68 +493,165 @@ impl Repository {
             .or(workspace.task_defaults.select.as_ref())
     }
 
-    fn create_workspace(
+    /// Selects the package managers of each language's workspaces in one call per package manager.
+    fn create_workspaces(
         reman: &Reman,
         languages: &IndexMap<Language, LanguageTable>,
-        root_defaults: &ProjectBase,
-        (root, folder, path): (&Path, &Path, &Path),
-        workspace: &WorkspaceTable,
-        tasks: IndexMap<String, TaskTable>,
-    ) -> Result<Workspace> {
-        let language = reman
-            .languages()
-            .find(&workspace.language)
-            .with_context(|| path.to_slash())?;
-        let setting = languages
-            .get(&language)
-            .and_then(|table| table.package_manager.as_deref());
-        let package_manager = reman
-            .languages()
-            .select_package_manager(&language, setting, root, folder)?;
-        let mut task_defaults = language.task_defaults()?;
+        root_defaults: &ProjectDefaults,
+        specs: Vec<WorkspaceSpec<'_>>,
+    ) -> Result<Vec<Workspace>> {
+        let mut language_specs = IndexMap::<Language, Vec<usize>>::new();
+        let mut spec_languages = Vec::new();
 
-        if let Some(manager) = &package_manager {
-            task_defaults.extend(manager.task_defaults()?);
+        for (index, spec) in specs.iter().enumerate() {
+            let language = reman
+                .languages()
+                .find(&spec.table.language)
+                .with_context(|| spec.origin.to_slash())?;
+
+            language_specs
+                .entry(language.clone())
+                .or_default()
+                .push(index);
+            spec_languages.push(language);
         }
 
-        Ok(Workspace {
-            path: folder.to_owned(),
-            prefix: workspace
-                .prefix
-                .clone()
-                .unwrap_or_else(|| language.prefix().to_owned()),
-            language,
-            package_manager,
-            task_defaults,
-            development: workspace.development,
-            defaults: root_defaults.overlay(workspace.project.as_ref(), path),
-            tasks,
-            origin: path.to_owned(),
-        })
+        let mut package_managers = vec![None; specs.len()];
+
+        for (language, indexes) in &language_specs {
+            let setting = languages
+                .get(language)
+                .and_then(|table| table.package_manager.as_deref());
+            let folders = indexes
+                .iter()
+                .map(|index| specs[*index].folder.clone())
+                .collect::<Vec<_>>();
+            let selection = reman
+                .languages()
+                .select_package_managers(language, setting, &folders)?;
+
+            for (index, manager) in indexes.iter().zip(selection) {
+                package_managers[*index] = manager;
+            }
+        }
+
+        specs
+            .into_iter()
+            .zip(spec_languages)
+            .zip(package_managers)
+            .map(|((spec, language), package_manager)| {
+                let mut task_defaults = language.task_defaults().clone();
+
+                if let Some(manager) = &package_manager {
+                    task_defaults.extend(manager.task_defaults().clone());
+                }
+
+                Ok(Workspace {
+                    prefix: spec
+                        .table
+                        .prefix
+                        .clone()
+                        .unwrap_or_else(|| language.prefix().to_owned()),
+                    path: spec.folder,
+                    language,
+                    package_manager,
+                    task_defaults,
+                    development: spec.table.development,
+                    defaults: root_defaults.overlay(spec.table.project.as_ref(), &spec.origin),
+                    tasks: spec.tasks,
+                    origin: spec.origin,
+                })
+            })
+            .collect()
     }
 
-    fn check_hosts(reman: &Reman, settings: &RepositoryTable) -> Result<()> {
-        for (name, repository) in &settings.hosts {
-            if reman.find_host(name).is_none() {
-                let names = reman
-                    .hosts()
-                    .iter()
-                    .map(|host| host.name())
-                    .collect::<Vec<_>>();
+    /// The packages of each workspace, read in one call per ecosystem or package manager.
+    fn read_packages(reman: &Reman, workspaces: &[Workspace]) -> Result<Vec<Vec<Package>>> {
+        let mut reader_workspaces = IndexMap::<(String, Option<String>), Vec<usize>>::new();
 
+        for (index, workspace) in workspaces.iter().enumerate() {
+            let reader = match &workspace.package_manager {
+                Some(manager) => (
+                    workspace.language.name().to_owned(),
+                    Some(manager.name().to_owned()),
+                ),
+                None if workspace.language.has_discovery() => {
+                    (workspace.language.name().to_owned(), None)
+                }
+                None => bail!(
+                    "{}: {} needs a package manager",
+                    workspace.path.to_slash(),
+                    workspace.language
+                ),
+            };
+
+            reader_workspaces.entry(reader).or_default().push(index);
+        }
+
+        let build_folders = reman.languages().build_folders();
+        let mut packages = vec![Vec::new(); workspaces.len()];
+
+        for indexes in reader_workspaces.values() {
+            let first = &workspaces[indexes[0]];
+            let folders = indexes
+                .iter()
+                .map(|index| workspaces[*index].path.clone())
+                .collect::<Vec<_>>();
+            let describe = || {
+                format!(
+                    "reading the {} workspaces {}",
+                    first.language,
+                    folders
+                        .iter()
+                        .map(|folder| folder.to_slash())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            };
+            let packages_by_workspace = match &first.package_manager {
+                Some(manager) => manager.read_packages(build_folders, &folders),
+                None => first.language.read_packages(build_folders, &folders),
+            }
+            .with_context(describe)?;
+
+            if packages_by_workspace.len() != indexes.len() {
                 bail!(
-                    "[repository]: unknown key `{name}` (linked hosts: {})",
-                    if names.is_empty() {
-                        "none".to_owned()
-                    } else {
-                        names.join(", ")
-                    }
+                    "{}: the worker returned results for {} workspaces",
+                    describe(),
+                    packages_by_workspace.len()
                 );
             }
 
-            if !repository.is_str() {
-                bail!("[repository]: `{name}` names the hosted repository, such as \"owner/name\"");
+            for (index, workspace_packages) in indexes.iter().zip(packages_by_workspace) {
+                packages[*index] = workspace_packages;
             }
+        }
+
+        Ok(packages)
+    }
+
+    fn check_workers(reman: &Reman, settings: &RepositoryTable) -> Result<()> {
+        reman
+            .open(Some(&settings.vcs))
+            .context("[repository] vcs")?;
+
+        if let Some(host) = &settings.host
+            && reman.find_host(host).is_none()
+        {
+            let names = reman
+                .hosts()
+                .iter()
+                .map(|host| host.name())
+                .collect::<Vec<_>>();
+
+            bail!(
+                "[repository] host: no worker serves the host `{host}` (served: {})",
+                if names.is_empty() {
+                    "none".to_owned()
+                } else {
+                    names.join(", ")
+                }
+            );
         }
 
         Ok(())

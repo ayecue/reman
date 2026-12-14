@@ -3,7 +3,7 @@ use std::path::Path;
 use indexmap::IndexMap;
 use reman_core::changes::{ChangeFile, Level};
 
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 
 #[test]
 fn should_measure_a_minor_move_between_two_part_versions() {
@@ -74,7 +74,7 @@ fn should_read_back_a_rendered_change_file() {
 
 #[test]
 fn should_name_a_change_file_after_the_first_words_of_its_note() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture.commit();
 
@@ -89,7 +89,7 @@ fn should_name_a_change_file_after_the_first_words_of_its_note() {
 
 #[test]
 fn should_reject_a_change_file_outside_the_pending_folder() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_file(".changes/loose.md", "---\n---\n\nLoose.\n")
@@ -107,7 +107,7 @@ fn should_reject_a_change_file_outside_the_pending_folder() {
 
 #[test]
 fn should_ignore_the_change_files_of_released_folders() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_file(

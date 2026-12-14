@@ -34,12 +34,12 @@ impl Matcher {
     }
 }
 
-pub struct KindTable {
+pub struct KindRuleSet {
     kinds: Vec<(Kind, Matcher)>,
     dev: Matcher,
 }
 
-impl KindTable {
+impl KindRuleSet {
     pub fn new(options: &InitOptions) -> Result<Self> {
         let kinds = options
             .kinds
@@ -47,7 +47,7 @@ impl KindTable {
             .map(|rule| Ok((rule.kind, Matcher::new([&rule.pattern])?)))
             .collect::<Result<Vec<_>>>()?;
 
-        Ok(KindTable {
+        Ok(KindRuleSet {
             kinds,
             dev: Matcher::new(&options.dev)?,
         })

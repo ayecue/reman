@@ -1,16 +1,20 @@
 pub mod changes;
 pub mod check;
+pub mod checkout;
 pub mod config;
 pub mod dependencies;
 pub mod diff;
 pub mod edits;
+pub mod host;
 pub mod init;
 pub mod language;
-pub mod plugin;
+pub mod package_manager;
+pub mod registry;
 pub mod release;
 pub mod reman;
 pub mod repository;
 pub mod show;
 pub mod tasks;
+pub mod worker;
 
-pub use reman::{Reman, RemanBuilder};
+pub use reman::Reman;

@@ -1,8 +1,9 @@
 use reman_core::check::Check;
-use reman_vcs_core::CommitId;
+use reman_core::checkout::CommitId;
 
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 use crate::support::pull_request::{check_release_readiness, create_pull_request_diamond};
+use crate::support::version_groups::write_inherited_versions;
 
 const FIX: &str = "run `reman release prepare` in a pull request";
 
@@ -69,7 +70,7 @@ fn should_report_a_manifest_version_raised_without_the_record() {
 fn should_report_a_release_written_by_hand() {
     let (fixture, base) = create_pull_request_diamond();
     let record = fixture
-        .read(".changes/release.toml")
+        .read_file(".changes/release.toml")
         .replace("\"rs/core\" = \"0.1.0\"", "\"rs/core\" = \"0.2.0\"");
 
     fixture
@@ -127,7 +128,7 @@ fn should_accept_a_prepared_main() {
         .write_file("rs/core/src/lib.rs", "pub fn change() {}\n")
         .write_change_file("change", &[("core", "patch")], "Change.")
         .commit();
-    Fixture::apply(&fixture.repository());
+    RepositoryFixture::apply(&fixture.repository());
 
     assert_eq!(check_release_readiness(&fixture), Vec::<String>::new());
 
@@ -154,9 +155,64 @@ fn should_accept_a_main_with_only_none_changes() {
 
     assert_eq!(check_release_readiness(&fixture), Vec::<String>::new());
 
-    Fixture::apply(&fixture.repository());
+    RepositoryFixture::apply(&fixture.repository());
     fixture.commit();
 
     assert!(fixture.exists(".changes/2026-02-02/comment.md"));
+    assert_eq!(check_release_readiness(&fixture), Vec::<String>::new());
+}
+
+#[test]
+fn should_accept_a_consumed_change_file_that_names_a_removed_package() {
+    let (fixture, _) = create_pull_request_diamond();
+
+    fixture
+        .write_file(
+            ".changes/2026-01-02/removed.md",
+            "---\nrs/removed: patch\n---\n\nA package removed since.\n",
+        )
+        .commit();
+
+    assert_eq!(check_release_readiness(&fixture), Vec::<String>::new());
+}
+
+#[test]
+fn should_report_a_pending_change_file_that_names_an_unknown_package() {
+    let (fixture, _) = create_pull_request_diamond();
+
+    fixture
+        .write_change_file("unknown", &[("rs/removed", "patch")], "Unknown.")
+        .commit();
+
+    assert_eq!(
+        Check::run_before_prepare(&fixture.repository())
+            .unwrap()
+            .errors,
+        [".changes/pending/unknown.md: no package is `rs/removed`"]
+    );
+}
+
+#[test]
+fn should_accept_a_release_that_adds_a_project_to_a_version_group() {
+    let fixture = RepositoryFixture::new();
+
+    fixture.write_pull_request_root_file().write_diamond();
+    write_inherited_versions(&fixture);
+    fixture.commit();
+    fixture
+        .write_crate("rs", "extra", &[], Some("library"))
+        .write_file(
+            "rs/extra/Cargo.toml",
+            "[package]\nname = \"extra\"\nversion.workspace = true\nedition = \"2024\"\n",
+        )
+        .write_change_file("extra", &[("core", "major"), ("extra", "major")], "Extra.")
+        .commit();
+    RepositoryFixture::apply(&fixture.repository());
+    fixture.commit();
+
+    assert_eq!(
+        fixture.read_file("rs/Cargo.toml"),
+        "[workspace]\nmembers = [\"*\"]\n\n[workspace.package]\nversion = \"1.0.0\"\n"
+    );
     assert_eq!(check_release_readiness(&fixture), Vec::<String>::new());
 }

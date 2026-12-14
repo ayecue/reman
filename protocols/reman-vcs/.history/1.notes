@@ -1,0 +1,19 @@
+# 1.0 (open)
+
++ core core
++ protocol protocol
++ protocol settings protocol
++ peer provider
++ peer client
++ import reman
++ struct Session
++ struct ReadCheckoutResponse
++ struct ResolveRevisionsResponse
++ struct ReadTagsResponse
++ struct ReadIndexResponse
++ struct Ancestry
++ struct LastCommit
++ struct ChangedPaths
++ struct FileText
++ struct FileHistorySpan
++ union Failure

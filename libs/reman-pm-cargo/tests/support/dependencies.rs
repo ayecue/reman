@@ -1,4 +1,4 @@
-use super::Fixture;
+use super::RepositoryFixture;
 
 const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
@@ -23,8 +23,8 @@ pub fn create_lock_text(packages: &[(&str, &str, &[&str])]) -> String {
     text
 }
 
-pub fn create_two_workspaces(a_lock: &str, b_lock: &str) -> Fixture {
-    let fixture = Fixture::new();
+pub fn create_two_workspaces(a_lock: &str, b_lock: &str) -> RepositoryFixture {
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_cargo_workspace("a")

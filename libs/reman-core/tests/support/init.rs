@@ -1,10 +1,10 @@
 use reman_core::config::Kind;
 use reman_core::init::InitOptions;
 
-use super::Fixture;
+use super::RepositoryFixture;
 
-pub fn create_workspace() -> Fixture {
-    let fixture = Fixture::new();
+pub fn create_workspace() -> RepositoryFixture {
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_file(
@@ -25,5 +25,5 @@ pub fn create_workspace() -> Fixture {
 }
 
 pub fn create_options(dev: &[&str], kinds: &[(Kind, &str)]) -> InitOptions {
-    Fixture::create_init_options(dev, kinds)
+    RepositoryFixture::create_init_options(dev, kinds)
 }

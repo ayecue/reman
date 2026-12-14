@@ -1,0 +1,142 @@
+use core 1.0;
+use reman;
+
+/// Package managers: detection, workspaces, lock files, update commands, and pack and publish commands. reman opens
+/// the channel with the repository root over the worker's standard input and output, and stops the worker when the run
+/// ends. A call covers a batch, such as the lock files of every workspace of a package manager. Workers return
+/// commands and file writes; reman runs and writes them.
+protocol RemanPackageManager = "reman-package-manager" {
+    open Session;
+
+    // A repository's file list is sent in one message.
+    limit 64MiB;
+
+    flavour stdio {
+        max_message = 64MiB;
+    }
+
+    /// The worker.
+    provider Worker {
+        /// Whether a lock file or the workspace manifest names the package manager.
+        message Detect {
+            package_manager: string,
+            workspaces: list<string>,
+        } -> Result<DetectResponse, Failure> timeout 30s
+        message FindWorkspaces {
+            package_manager: string,
+            build_folders: list<string>,
+            files: list<string>,
+        } -> Result<Stream<WorkspacePath>, Failure> timeout 60s
+        message ReadPackages {
+            package_manager: string,
+            build_folders: list<string>,
+            workspaces: list<string>,
+        } -> Result<Stream<WorkspacePackages>, Failure> timeout 60s
+        message ListLockFiles {
+            package_manager: string,
+            workspaces: list<string>,
+        } -> Result<ListLockFilesResponse, Failure> timeout 30s
+        /// The folders and packages whose entries differ between the texts of each lock file.
+        message ReadLockChanges {
+            package_manager: string,
+            locks: list<LockComparison>,
+        } -> Result<Stream<LockFileChanges>, Failure> timeout 60s
+        /// The registry packages each lock file pins.
+        message ReadRegistryPackages {
+            package_manager: string,
+            locks: list<string>,
+        } -> Result<Stream<LockFilePackages>, Failure> timeout 60s
+        message CreateUpdateCommands {
+            package_manager: string,
+            updates: list<LockUpdate>,
+        } -> Result<CreateUpdateCommandsResponse, Failure> timeout 30s
+        /// Lock files without the packages' versions stay unchanged.
+        message WriteLockVersions {
+            package_manager: string,
+            build_folders: list<string>,
+            changes: list<VersionChange>,
+            /// Earlier writes of the run, which the worker reads instead of the files.
+            overlay: list<FileWrite>,
+        } -> Result<WriteLockVersionsResponse, Failure> timeout 120s
+        /// The names of the files that packing gives the packages, which `reman release publish --packages` matches.
+        message NamePackageFiles {
+            package_manager: string,
+            packages: list<Package>,
+        } -> Result<NamePackageFilesResponse, Failure> timeout 30s
+        /// The commands that upload the packages of a workspace to a registry, in the order of `packages`, which puts
+        /// dependencies first.
+        message CreatePublishPlan {
+            package_manager: string,
+            registry: string,
+            workspace: string,
+            packages: list<PublishPackage>,
+            /// An absolute folder for package files that the commands pack.
+            output: string,
+        } -> Result<CreatePublishPlanResponse, Failure> timeout 120s
+    }
+
+    /// reman.
+    client Reman {}
+}
+
+struct Session {
+    /// Absolute, in the platform's form.
+    root: string,
+}
+
+/// In the order of the request.
+struct DetectResponse {
+    detections: list<bool>,
+}
+
+/// The lock files of each workspace, in the order of the request.
+struct ListLockFilesResponse {
+    locks: list<list<string>>,
+}
+
+/// In the order of the request; null where the package manager can't update the packages.
+struct CreateUpdateCommandsResponse {
+    commands: list<Command?>,
+}
+
+struct WriteLockVersionsResponse {
+    writes: list<FileWrite>,
+}
+
+/// In the order of the request; null where the package manager can't upload a package file.
+struct NamePackageFilesResponse {
+    names: list<string?>,
+}
+
+struct CreatePublishPlanResponse {
+    plan: PublishPlan,
+}
+
+struct WorkspacePath {
+    path: string,
+}
+
+/// One per workspace, in the order of the request.
+struct WorkspacePackages {
+    workspace: Workspace,
+}
+
+/// One per lock file, in the order of the request.
+struct LockFileChanges {
+    changes: list<LockChange>,
+}
+
+/// One per lock file, in the order of the request.
+struct LockFilePackages {
+    packages: list<RegistryPackage>,
+}
+
+union Failure {
+    Error {
+        message: string,
+    },
+    /// The worker serves no package manager of this name.
+    Unknown {
+        name: string,
+    },
+}

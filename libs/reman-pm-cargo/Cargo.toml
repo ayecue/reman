@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
+publish = false
 include.workspace = true
 autotests = false
 
@@ -15,6 +16,7 @@ doctest = false
 [dependencies]
 reman-es-core.workspace = true
 reman-es-rust.workspace = true
+reman-http.workspace = true
 reman-pm-core.workspace = true
 anyhow.workspace = true
 cargo-lock.workspace = true

@@ -4,13 +4,19 @@ use anyhow::{Context, Result};
 use reman_es_core::{FileTree, Package, PathExt, Scope};
 
 use super::msbuild::MsBuildFile;
-use super::properties::FolderPropertyTable;
+use super::properties::FolderPropertyResolver;
 
 const PROGRAM_OUTPUTS: [&str; 2] = ["Exe", "WinExe"];
 
 pub struct PackageFolder {
     pub path: PathBuf,
     projects: Vec<PathBuf>,
+}
+
+/// A package's version, and the version group of the packages that share it.
+struct PackageVersion {
+    version: Option<String>,
+    version_group: Option<String>,
 }
 
 impl PackageFolder {
@@ -29,26 +35,29 @@ impl PackageFolder {
             let text = MsBuildFile::read(root, project)?;
             let file = MsBuildFile::parse(&text, project)?;
             let directory = project.parent().unwrap_or(Path::new(""));
-            let scope = self.scope_of(project, &file);
+            let scope = self.resolve_scope(project, &file);
 
             is_private &= scope == Scope::Dev
                 || file
-                    .values("IsPackable")
+                    .element_values("IsPackable")
                     .any(|value| value.eq_ignore_ascii_case("false"));
             binary |= file
-                .values("OutputType")
+                .element_values("OutputType")
                 .any(|value| PROGRAM_OUTPUTS.contains(&value));
-            dependencies.extend(file.project_references(directory, scope));
-            references.extend(
-                FolderPropertyTable::from_directory(root, directory)?
-                    .references(&file, scope, project),
-            );
+
+            let property_resolver = FolderPropertyResolver::from_directory(root, directory)?;
+
+            dependencies.extend(file.find_project_references(directory, scope));
+            dependencies.extend(property_resolver.find_project_references(&file, scope));
+            references.extend(property_resolver.find_references(&file, scope, project));
         }
+
+        let version = Self::read_version(tree, &self.path)?;
 
         Ok(Package {
             name: self.name(root)?,
-            version: Self::read_version(tree, &self.path)?,
-            version_group: None,
+            version: version.version,
+            version_group: version.version_group,
             dependencies,
             references,
             is_private,
@@ -67,25 +76,63 @@ impl PackageFolder {
         })
     }
 
-    fn read_version(tree: &FileTree<'_>, folder: &Path) -> Result<Option<String>> {
+    /// The nearest `Directory.Build.props` above the folder supplies a version shared by the packages below it.
+    fn read_version(tree: &FileTree<'_>, folder: &Path) -> Result<PackageVersion> {
         for file in Self::find_version_files(tree, folder) {
-            let text = MsBuildFile::read(tree.root(), &file)?;
-
-            if let Some(version) = MsBuildFile::parse(&text, &file)?.values("Version").next() {
-                return Ok(Some(version.to_owned()));
+            if let Some(version) = Self::read_version_value(tree.root(), &file)? {
+                return Ok(PackageVersion {
+                    version: Some(version),
+                    version_group: None,
+                });
             }
         }
 
-        Ok(None)
+        for ancestor in folder.ancestors().skip(1) {
+            let props = ancestor.join(MsBuildFile::DIRECTORY_PROPS);
+
+            if !tree.root().join(&props).is_file() {
+                continue;
+            }
+
+            if let Some(version) = Self::read_version_value(tree.root(), &props)? {
+                return Ok(PackageVersion {
+                    version: Some(version),
+                    version_group: Some(Self::name_shared_version(&props)),
+                });
+            }
+        }
+
+        Ok(PackageVersion {
+            version: None,
+            version_group: None,
+        })
     }
 
-    fn scope_of(&self, project: &Path, file: &MsBuildFile<'_>) -> Scope {
+    pub fn name_shared_version(props: &Path) -> String {
+        format!("{} <Version>", props.to_slash())
+    }
+
+    pub fn find_shared_version_file(version_group: &str) -> Option<PathBuf> {
+        version_group.strip_suffix(" <Version>").map(PathBuf::from)
+    }
+
+    fn read_version_value(root: &Path, file: &Path) -> Result<Option<String>> {
+        let text = MsBuildFile::read(root, file)?;
+
+        Ok(MsBuildFile::parse(&text, file)?
+            .element_values("Version")
+            .next()
+            .map(str::to_owned))
+    }
+
+    fn resolve_scope(&self, project: &Path, file: &MsBuildFile<'_>) -> Scope {
         let inside = project.strip_prefix(&self.path).unwrap_or(project);
         let test = inside
             .components()
+            .chain(self.path.components().next_back())
             .any(|component| component.as_os_str() == "tests")
             || file
-                .values("IsTestProject")
+                .element_values("IsTestProject")
                 .any(|value| value.eq_ignore_ascii_case("true"));
 
         if test { Scope::Dev } else { Scope::Normal }

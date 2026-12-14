@@ -1,0 +1,31 @@
+[package]
+name = "reman-cli-test"
+description = "reman's command line run on Git repositories with its official workers as processes, for its tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-cli.workspace = true
+reman-git.workspace = true
+reman-github.workspace = true
+reman-rust.workspace = true
+
+[dev-dependencies]
+reman-test-support = { path = "../reman-test-support" }
+reman-worker-manager.workspace = true
+tempfile.workspace = true
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[lints]
+workspace = true

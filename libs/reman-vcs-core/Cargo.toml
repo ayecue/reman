@@ -1,6 +1,6 @@
 [package]
 name = "reman-vcs-core"
-description = "The trait of version control, and version control in memory for tests"
+description = "Version-control traits and an in-memory implementation for tests"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

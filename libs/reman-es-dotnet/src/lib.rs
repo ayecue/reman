@@ -1,6 +1,7 @@
 mod msbuild;
 mod package;
 mod properties;
+mod solution;
 
 use std::path::{Path, PathBuf};
 
@@ -11,6 +12,7 @@ use reman_es_core::{
     DefaultTaskTable, Ecosystem, FIRST_VERSION, FileEditor, Package, PathExt, VersionChange,
     VersionScheme,
 };
+pub use solution::Solution;
 
 const VERSION_ELEMENTS: [&str; 4] = [
     "Version",
@@ -45,6 +47,8 @@ impl VersionScheme for Dotnet {
         changes: &[VersionChange<'_>],
         edits: &mut dyn FileEditor,
     ) -> Result<()> {
+        let mut shared_files = Vec::new();
+
         for change in changes {
             let mut has_replacement = false;
 
@@ -62,6 +66,31 @@ impl VersionScheme for Dotnet {
                     edits.write(&file, replacement);
                     has_replacement = true;
                 }
+            }
+
+            if let Some(props) = change
+                .package
+                .version_group
+                .as_deref()
+                .and_then(PackageFolder::find_shared_version_file)
+                .filter(|_| !has_replacement)
+            {
+                if shared_files.contains(&props) {
+                    continue;
+                }
+
+                if let Some(text) = edits.read(&props)?
+                    && let Some(replacement) = MsBuildFile::parse(&text, &props)?.replace_values(
+                        &VERSION_ELEMENTS,
+                        change.previous,
+                        change.version,
+                    )
+                {
+                    edits.write(&props, replacement);
+                    has_replacement = true;
+                }
+
+                shared_files.push(props);
             }
 
             if !has_replacement {

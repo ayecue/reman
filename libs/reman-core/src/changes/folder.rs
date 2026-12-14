@@ -4,10 +4,10 @@ use anyhow::{Context, Result, bail};
 use indexmap::IndexMap;
 use jiff::civil::Date;
 use reman_es_core::PathExt;
-use reman_vcs_core::Checkout;
 
 use super::{ChangeFile, Level, ReleaseRecord};
-use crate::edits::EditTable;
+use crate::checkout::Checkout;
+use crate::edits::FileEditSet;
 use crate::repository::Repository;
 
 const DEFAULT_NAME: &str = "change";
@@ -76,8 +76,8 @@ impl<'a> ChangeFolder<'a> {
         Ok(files)
     }
 
-    pub fn release_files_since(&self, git: &dyn Checkout, base: &str) -> Result<Vec<ChangeFile>> {
-        let mut files = Vec::new();
+    pub fn release_files_since(&self, git: &Checkout, base: &str) -> Result<Vec<ChangeFile>> {
+        let mut candidates = Vec::new();
 
         for path in git.diff_paths(base)? {
             let Ok(inside) = path.strip_prefix(&self.path) else {
@@ -91,19 +91,26 @@ impl<'a> ChangeFolder<'a> {
                 continue;
             };
 
-            if folder == NEXT_RELEASE_FOLDER
-                || !name.ends_with(".md")
-                || name.eq_ignore_ascii_case("README.md")
-                || git.show(base, &path)?.is_some()
+            if folder != NEXT_RELEASE_FOLDER
+                && name.ends_with(".md")
+                && !name.eq_ignore_ascii_case("README.md")
             {
+                candidates.push(path);
+            }
+        }
+
+        let mut files = Vec::new();
+
+        for (path, before) in candidates.iter().zip(git.read_files(base, &candidates)?) {
+            if before.is_some() {
                 continue;
             }
 
-            let Ok(text) = std::fs::read_to_string(self.repository.root.join(&path)) else {
+            let Ok(text) = std::fs::read_to_string(self.repository.root.join(path)) else {
                 continue;
             };
 
-            files.push(ChangeFile::parse(&path, &text)?);
+            files.push(ChangeFile::parse(path, &text)?);
         }
 
         files.sort_by(|a, b| a.path.cmp(&b.path));
@@ -111,12 +118,12 @@ impl<'a> ChangeFolder<'a> {
         Ok(files)
     }
 
-    pub fn create(&self, entries: &[String], note: &str) -> Result<EditTable> {
+    pub fn create(&self, project_levels: &[String], note: &str) -> Result<FileEditSet> {
         let mut levels = IndexMap::new();
 
-        for entry in entries {
-            let Some((name, level)) = entry.rsplit_once(':') else {
-                bail!("`{entry}` is not `project:level`");
+        for project_level in project_levels {
+            let Some((name, level)) = project_level.rsplit_once(':') else {
+                bail!("`{project_level}` is not `project:level`");
             };
             let node = self.repository.resolve(name)?;
 
@@ -125,7 +132,7 @@ impl<'a> ChangeFolder<'a> {
 
         let path = self.next_release_path().join(self.file_name(note));
         let text = ChangeFile::render(&levels, note)?;
-        let mut edits = EditTable::new(self.repository.tree());
+        let mut edits = FileEditSet::new(self.repository.tree());
 
         ChangeFile::parse(&path, &text)?;
         edits.write(&path, text);
@@ -164,19 +171,19 @@ impl<'a> ChangeFolder<'a> {
     }
 
     fn read_change_files(root: &Path, folder: &Path) -> Result<Vec<PathBuf>> {
-        let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
+        let Ok(directory_entries) = std::fs::read_dir(root.join(folder)) else {
             return Ok(Vec::new());
         };
         let mut paths = Vec::new();
 
-        for entry in entries {
-            let entry = entry?;
-            let name = entry.file_name();
+        for directory_entry in directory_entries {
+            let directory_entry = directory_entry?;
+            let name = directory_entry.file_name();
             let Some(name) = name.to_str() else {
                 continue;
             };
 
-            if entry.file_type()?.is_file()
+            if directory_entry.file_type()?.is_file()
                 && name.ends_with(".md")
                 && !name.eq_ignore_ascii_case("README.md")
             {

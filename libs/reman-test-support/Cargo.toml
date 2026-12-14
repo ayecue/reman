@@ -1,11 +1,12 @@
 [package]
 name = "reman-test-support"
-description = "Repositories in temporary folders, with version control and a host in memory, for reman's tests"
+description = "Repositories in temporary folders, with reman's workers in the same process and version control and a host in memory, for reman's tests"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
+publish = false
 include.workspace = true
 autotests = false
 
@@ -14,20 +15,22 @@ doctest = false
 
 [dependencies]
 reman-core.workspace = true
+reman-dotnet.workspace = true
+reman-rust.workspace = true
+reman-typescript.workspace = true
 reman-es-core.workspace = true
-reman-es-rust.workspace = true
-reman-es-typescript.workspace = true
-reman-es-dotnet.workspace = true
-reman-pm-cargo.workspace = true
-reman-pm-pnpm.workspace = true
-reman-pm-npm.workspace = true
-reman-pm-dotnet.workspace = true
 reman-vcs-core.workspace = true
 reman-host-core.workspace = true
+reman-http.workspace = true
+reman-pm-cargo.workspace = true
+reman-pm-core.workspace = true
+reman-worker = { workspace = true, features = ["package-manager", "registry", "vcs", "host"] }
+reman-worker-manager.workspace = true
 anyhow.workspace = true
 indexmap.workspace = true
 jiff.workspace = true
 tempfile.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
 
 [lints]
 workspace = true

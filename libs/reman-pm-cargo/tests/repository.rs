@@ -1,10 +1,10 @@
 use reman_es_core::Scope;
 
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 
 #[test]
 fn should_link_a_cargo_path_dependency() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_cargo_workspace("rs")
@@ -14,14 +14,14 @@ fn should_link_a_cargo_path_dependency() {
     let repository = fixture.repository();
 
     assert_eq!(
-        Fixture::format_edges(&repository, Scope::Normal),
+        RepositoryFixture::format_edges(&repository, Scope::Normal),
         ["rs/app -> rs/core"]
     );
 }
 
 #[test]
 fn should_link_a_dev_dependency_for_tests_only() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_cargo_workspace("rs")
@@ -35,14 +35,14 @@ fn should_link_a_dev_dependency_for_tests_only() {
     let repository = fixture.repository();
 
     assert_eq!(
-        Fixture::format_edges(&repository, Scope::Dev),
+        RepositoryFixture::format_edges(&repository, Scope::Dev),
         ["rs/core -> rs/test-support"]
     );
 }
 
 #[test]
 fn should_link_an_env_path_joined_by_concat_to_the_package_it_names() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_file(
@@ -60,7 +60,7 @@ fn should_link_an_env_path_joined_by_concat_to_the_package_it_names() {
     let repository = fixture.repository();
 
     assert_eq!(
-        Fixture::format_edges(&repository, Scope::Normal),
+        RepositoryFixture::format_edges(&repository, Scope::Normal),
         ["rs/core -> rs/tool"]
     );
     assert!(
@@ -72,13 +72,13 @@ fn should_link_an_env_path_joined_by_concat_to_the_package_it_names() {
 
 #[test]
 fn should_refuse_workspace_members_that_are_not_a_list_of_strings() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_file("rs/Cargo.toml", "[workspace]\nmembers = [\"core\", 1]\n")
         .write_file("rs/reman.toml", "[workspace]\nlanguage = \"rust\"\n");
 
-    let error = fixture.reman().load(fixture.root()).err().unwrap();
+    let error = fixture.reman().load().err().unwrap();
 
     assert!(
         format!("{error:#}")

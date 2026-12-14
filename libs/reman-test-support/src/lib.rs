@@ -1,33 +1,44 @@
-mod server;
+mod file_server;
+mod upload_script;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+pub use file_server::{FileServer, ServerRequest, ServerResponse};
 use indexmap::IndexMap;
+use reman_core::Reman;
 use reman_core::config::Kind;
 use reman_core::init::{InitOptions, KindPattern};
 use reman_core::release::Preparation;
 use reman_core::release::plan::Plan;
 use reman_core::repository::Repository;
 use reman_core::tasks::{Mode, Selection, Step};
-use reman_core::{Reman, RemanBuilder};
+use reman_dotnet::DotnetWorker;
 use reman_es_core::{PathExt, Scope};
 use reman_host_core::MemoryHost;
+use reman_http::{AuthorizedClient, HttpClient, HttpRequest, HttpResponse};
+use reman_rust::RustWorker;
+use reman_typescript::TypescriptWorker;
 use reman_vcs_core::MemoryVcs;
-pub use server::FileServer;
+use reman_worker::{PanicPolicy, Worker};
+use reman_worker_manager::{InProcessWorker, WorkerManager};
 use tempfile::TempDir;
+pub use upload_script::UploadScript;
 
-pub struct Fixture {
+pub struct RepositoryFixture {
     pub dir: TempDir,
     pub vcs: MemoryVcs,
     pub host: MemoryHost,
-    add_ecosystems: fn(RemanBuilder) -> RemanBuilder,
+    workers: Vec<(String, Worker)>,
 }
 
-impl Fixture {
+impl RepositoryFixture {
+    pub const REMOTE_URL: &str = "memory://owner/name";
     pub const ROOT_FILE: &str = r#"
 [repository]
-memory = "owner/name"
+vcs = "memory"
+host = "memory"
 tag = "{name}/v{version}"
 changes = ".changes"
 
@@ -36,25 +47,29 @@ skip = ["tests/**"]
 "#;
 
     pub fn new() -> Self {
-        Self::with_ecosystems(|builder| builder)
+        Self::with_workers(Vec::new())
     }
 
-    pub fn with_ecosystems(add_ecosystems: fn(RemanBuilder) -> RemanBuilder) -> Self {
+    pub fn with_workers(workers: Vec<(&str, Worker)>) -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let fixture = Fixture {
+        let fixture = RepositoryFixture {
             vcs: MemoryVcs::new(dir.path()),
             host: MemoryHost::default(),
             dir,
-            add_ecosystems,
+            workers: workers
+                .into_iter()
+                .map(|(name, worker)| (name.to_owned(), worker))
+                .collect(),
         };
 
+        fixture.vcs.set_remote_url(Self::REMOTE_URL);
         fixture.write_file("reman.toml", Self::ROOT_FILE);
 
         fixture
     }
 
     pub fn create_diamond() -> Self {
-        let fixture = Fixture::new();
+        let fixture = RepositoryFixture::new();
 
         fixture.write_diamond();
 
@@ -71,27 +86,47 @@ skip = ["tests/**"]
             .commit()
     }
 
-    pub fn builder(&self) -> RemanBuilder {
-        let builder = Reman::builder()
-            .ecosystem(reman_es_rust::Rust)
-            .package_manager(reman_pm_cargo::Cargo)
-            .ecosystem(reman_es_typescript::Typescript)
-            .package_manager(reman_pm_pnpm::Pnpm)
-            .package_manager(reman_pm_npm::Npm)
-            .ecosystem(reman_es_dotnet::Dotnet)
-            .package_manager(reman_pm_dotnet::DotnetCli);
+    pub fn create_workers(&self) -> Vec<(String, InProcessWorker)> {
+        let workers = [
+            ("reman-rust", RustWorker::create()),
+            ("reman-typescript", TypescriptWorker::create()),
+            ("reman-dotnet", DotnetWorker::create()),
+            (
+                "memory-vcs",
+                Worker::new().version_control(self.vcs.clone()),
+            ),
+            ("memory-host", Worker::new().host(self.host.clone())),
+        ];
 
-        (self.add_ecosystems)(builder)
-            .version_control(self.vcs.clone())
-            .host(self.host.clone())
+        workers
+            .into_iter()
+            .map(|(name, worker)| (name.to_owned(), worker))
+            .chain(self.workers.iter().cloned())
+            .map(|(name, worker)| (name, Self::serve_in_process(worker)))
+            .collect()
     }
 
+    pub fn serve_in_process(worker: Worker) -> InProcessWorker {
+        Arc::new(move |reader, writer| {
+            // `Process::in_process` reports an in-process worker's end without an exit status.
+            let _ = worker
+                .clone()
+                .panic_policy(PanicPolicy::Continue)
+                .serve_stream(reader, writer);
+        })
+    }
+
+    /// Each run needs a new response cache because the repository changes between runs.
     pub fn reman(&self) -> Reman {
-        self.builder().build().unwrap()
+        Reman::new(WorkerManager::in_process(
+            self.root(),
+            self.create_workers(),
+        ))
+        .unwrap()
     }
 
     pub fn repository(&self) -> Repository {
-        self.reman().load(self.root()).unwrap()
+        self.reman().load().unwrap()
     }
 
     pub fn root(&self) -> &Path {
@@ -99,15 +134,15 @@ skip = ["tests/**"]
     }
 
     pub fn write_file(&self, path: &str, text: &str) -> &Self {
-        let absolute = self.root().join(path);
+        let destination = self.root().join(path);
 
-        std::fs::create_dir_all(absolute.parent().unwrap()).unwrap();
-        std::fs::write(absolute, text.trim_start()).unwrap();
+        std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+        std::fs::write(destination, text.trim_start()).unwrap();
 
         self
     }
 
-    pub fn read(&self, path: &str) -> String {
+    pub fn read_file(&self, path: &str) -> String {
         std::fs::read_to_string(self.root().join(path)).unwrap()
     }
 
@@ -254,7 +289,6 @@ skip = ["tests/**"]
             .collect()
     }
 
-    /// Also selects dependents of the packages named by `changes`.
     pub fn select_commands(
         repository: &Repository,
         mode: Mode,
@@ -295,6 +329,20 @@ skip = ["tests/**"]
         }
     }
 
+    pub fn create_package(name: &str, path: &str) -> reman_es_core::Package {
+        reman_es_core::Package {
+            name: name.to_owned(),
+            path: path.into(),
+            version: Some("1.0.0".to_owned()),
+            version_group: None,
+            dependencies: Vec::new(),
+            references: Vec::new(),
+            is_private: false,
+            binary: false,
+            library: true,
+        }
+    }
+
     pub fn create_init_options(dev: &[&str], kinds: &[(Kind, &str)]) -> InitOptions {
         let kind_pattern = |(kind, pattern): &(Kind, &str)| KindPattern {
             kind: *kind,
@@ -303,13 +351,26 @@ skip = ["tests/**"]
 
         InitOptions {
             date: jiff::civil::date(2026, 1, 1),
+            catalogs: BTreeMap::new(),
             kinds: kinds.iter().map(kind_pattern).collect(),
             dev: dev.iter().map(|pattern| (*pattern).to_owned()).collect(),
         }
     }
 }
 
-impl Default for Fixture {
+pub struct AnonymousClient;
+
+impl AuthorizedClient for AnonymousClient {
+    fn send(&self, request: HttpRequest) -> anyhow::Result<HttpResponse> {
+        HttpClient::new().send(&request, None, AnonymousClient::RESPONSE_LIMIT)
+    }
+}
+
+impl AnonymousClient {
+    const RESPONSE_LIMIT: u64 = 64 << 20;
+}
+
+impl Default for RepositoryFixture {
     fn default() -> Self {
         Self::new()
     }

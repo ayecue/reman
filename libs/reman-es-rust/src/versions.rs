@@ -8,7 +8,7 @@ use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 use super::CargoManifest;
 
-pub struct ManifestTable<'a> {
+pub struct ManifestVersionEditor<'a> {
     edits: &'a mut dyn FileEditor,
     documents: IndexMap<PathBuf, (String, DocumentMut)>,
 }
@@ -18,11 +18,11 @@ struct Requirement {
     precision: usize,
 }
 
-impl<'a> ManifestTable<'a> {
+impl<'a> ManifestVersionEditor<'a> {
     const DEPENDENCY_TABLES: [&str; 3] = ["dependencies", "build-dependencies", "dev-dependencies"];
 
     pub fn new(edits: &'a mut dyn FileEditor) -> Self {
-        ManifestTable {
+        ManifestVersionEditor {
             edits,
             documents: IndexMap::new(),
         }
@@ -106,7 +106,6 @@ impl<'a> ManifestTable<'a> {
         version.get("workspace").and_then(Item::as_bool) == Some(true)
     }
 
-    /// The nearest manifest with `[workspace]` at or above the crate, as Cargo finds it.
     fn find_workspace(&mut self, package: &Path) -> Result<PathBuf> {
         let mut folder = package.to_owned();
 

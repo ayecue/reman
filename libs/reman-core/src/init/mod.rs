@@ -6,21 +6,23 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use anyhow::{Context, Result};
+use indexmap::IndexMap;
 use jiff::civil::Date;
-use matcher::KindTable;
-use reman_es_core::{FIRST_VERSION, PackageDiscovery};
+use matcher::KindRuleSet;
+use reman_es_core::{FIRST_VERSION, Package};
 
 use crate::changes::ReleaseRecord;
 use crate::config::{self, File, Kind, ProjectTable, RepositoryTable, WorkspaceTable};
-use crate::edits::EditTable;
+use crate::edits::FileEditSet;
+use crate::language::Language;
 use crate::release::changelog::Changelog;
 use crate::reman::Reman;
 use crate::repository::Repository;
 
-const UNKNOWN_REPOSITORY: &str = "owner/name";
-
 pub struct InitOptions {
     pub date: Date,
+    /// The catalogs of `reman.lock`, which the root reman.toml names.
+    pub catalogs: BTreeMap<String, String>,
     pub kinds: Vec<KindPattern>,
     pub dev: Vec<String>,
 }
@@ -45,7 +47,7 @@ impl FromStr for KindPattern {
 }
 
 pub struct InitOutcome {
-    pub edits: EditTable,
+    pub edits: FileEditSet,
     pub report: String,
 }
 
@@ -53,15 +55,16 @@ pub struct Initializer<'a> {
     reman: &'a Reman,
     root: &'a Path,
     options: &'a InitOptions,
-    rules: KindTable,
+    rules: KindRuleSet,
     present: BTreeSet<PathBuf>,
     files: BTreeMap<PathBuf, File>,
-    edits: EditTable,
+    edits: FileEditSet,
     dev_packages: Vec<String>,
 }
 
 impl<'a> Initializer<'a> {
-    pub fn run(reman: &'a Reman, root: &'a Path, options: &'a InitOptions) -> Result<InitOutcome> {
+    pub fn run(reman: &'a Reman, options: &'a InitOptions) -> Result<InitOutcome> {
+        let root = reman.root();
         let tree = reman.tree(root).files(Path::new(""), |_| true);
         let present = tree
             .iter()
@@ -75,17 +78,17 @@ impl<'a> Initializer<'a> {
             reman,
             root,
             options,
-            rules: KindTable::new(options)?,
+            rules: KindRuleSet::new(options)?,
             present,
             files: BTreeMap::new(),
-            edits: EditTable::new(reman.tree(root)),
+            edits: FileEditSet::new(reman.tree(root)),
             dev_packages: Vec::new(),
         };
 
-        initializer.add_repository();
+        initializer.add_repository()?;
         initializer.add_workspaces(&tree)?;
 
-        let repository = Repository::load_with(reman, root, &initializer.file_texts()?)?;
+        let repository = reman.load_with(&initializer.file_texts()?)?;
 
         initializer.add_projects(&repository)?;
         initializer.drop_dev_workspaces(&repository);
@@ -100,62 +103,70 @@ impl<'a> Initializer<'a> {
         Ok(initializer.into_outcome())
     }
 
-    fn add_repository(&mut self) {
+    fn add_repository(&mut self) -> Result<()> {
         if self.present.contains(Path::new("")) {
-            return;
+            return Ok(());
         }
 
-        let remote_url = self
-            .reman
-            .open(self.root)
-            .ok()
-            .and_then(|checkout| checkout.remote_url());
-        let remote_repository =
-            self.reman.hosts().iter().find_map(|host| {
-                Some((host.name(), host.find_repository(remote_url.as_deref()?)?))
-            });
-        let mut hosts = toml::Table::new();
+        let checkout = self.reman.open(None)?;
+        let host = match checkout.remote_url()? {
+            Some(remote_url) => self.find_host(&remote_url)?,
+            None => None,
+        };
+        let root_file = self.files.entry(PathBuf::new()).or_default();
 
-        if let Some((name, repository)) = remote_repository.or_else(|| {
-            let host = self.reman.hosts().first()?;
+        root_file.catalogs.clone_from(&self.options.catalogs);
+        root_file.repository = Some(RepositoryTable::new(checkout.name(), host));
 
-            Some((host.name(), UNKNOWN_REPOSITORY.to_owned()))
-        }) {
-            hosts.insert(name.to_owned(), repository.into());
+        Ok(())
+    }
+
+    /// The first host whose worker recognizes the remote.
+    fn find_host(&self, remote_url: &str) -> Result<Option<String>> {
+        for host in self.reman.hosts() {
+            if host.find_repository(remote_url)?.is_some() {
+                return Ok(Some(host.name().to_owned()));
+            }
         }
 
-        self.files.entry(PathBuf::new()).or_default().repository =
-            Some(RepositoryTable::new(hosts));
+        Ok(None)
     }
 
     /// When multiple ecosystems or package managers discover a folder, the first one defines its workspace.
     fn add_workspaces(&mut self, tree: &[PathBuf]) -> Result<()> {
         let languages = self.reman.languages();
-        let file_tree = self.reman.tree(self.root);
+        let build_folders = languages.build_folders();
 
         for language in languages.all() {
-            let discoveries = language.discovery().into_iter().chain(
-                languages
-                    .package_managers_of(language)
-                    .map(|manager| &**manager as &dyn PackageDiscovery),
-            );
+            let mut workspace_lists = Vec::new();
 
-            for discovery in discoveries {
-                for folder in discovery.find_workspaces(&file_tree, tree)? {
+            if language.has_discovery() {
+                workspace_lists.push(language.find_workspaces(build_folders, tree)?);
+            }
+
+            for manager in languages.package_managers_of(language) {
+                workspace_lists.push(manager.find_workspaces(build_folders, tree)?);
+            }
+
+            for folders in workspace_lists {
+                for folder in folders {
                     if self.present.contains(&folder) || self.rules.is_dev_folder(&folder) {
                         continue;
                     }
 
-                    self.files
-                        .entry(folder)
-                        .or_default()
-                        .workspace
-                        .get_or_insert_with(|| WorkspaceTable {
+                    let workspaces = &mut self.files.entry(folder).or_default().workspace.0;
+
+                    if !workspaces
+                        .iter()
+                        .any(|workspace| workspace.language == language.name())
+                    {
+                        workspaces.push(WorkspaceTable {
                             language: language.name().to_owned(),
                             prefix: None,
                             development: false,
                             project: None,
                         });
+                    }
                 }
             }
         }
@@ -164,6 +175,8 @@ impl<'a> Initializer<'a> {
     }
 
     fn add_projects(&mut self, repository: &Repository) -> Result<()> {
+        let mut packages_without_version = IndexMap::<&Language, Vec<&Package>>::new();
+
         for node in repository
             .nodes
             .iter()
@@ -184,10 +197,17 @@ impl<'a> Initializer<'a> {
                 .or_default()
                 .project = Some(ProjectTable::new(kind));
 
-            if let Some((path, text)) = node
-                .language
-                .version_scheme()
-                .version_file(self.root, &node.package)?
+            packages_without_version
+                .entry(&node.language)
+                .or_default()
+                .push(&node.package);
+        }
+
+        for (language, packages) in packages_without_version {
+            for (path, text) in language
+                .create_version_files(&packages)?
+                .into_iter()
+                .flatten()
             {
                 self.edits.write(&path, text);
             }
@@ -211,7 +231,7 @@ impl<'a> Initializer<'a> {
             .collect::<BTreeSet<_>>();
 
         self.files
-            .retain(|folder, file| file.workspace.is_none() || with_projects.contains(folder));
+            .retain(|folder, file| file.workspace.is_empty() || with_projects.contains(folder));
     }
 
     fn add_record(&mut self, repository: &Repository) -> Result<()> {
@@ -221,7 +241,7 @@ impl<'a> Initializer<'a> {
             return Ok(());
         }
 
-        let repository = Repository::load_with(self.reman, self.root, &self.edits.writes())?;
+        let repository = self.reman.load_with(&self.edits.writes())?;
         let mut record = ReleaseRecord {
             date: self.options.date,
             ..ReleaseRecord::default()
@@ -243,7 +263,7 @@ impl<'a> Initializer<'a> {
     }
 
     fn add_changelogs(&mut self) -> Result<()> {
-        let repository = Repository::load_with(self.reman, self.root, &self.edits.writes())?;
+        let repository = self.reman.load_with(&self.edits.writes())?;
 
         for (_, node) in repository.projects() {
             let path = node.changelog();

@@ -1,15 +1,17 @@
 mod settings;
+mod workspaces;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow};
 use indexmap::IndexMap;
 use reman_es_core::{FileTree, PathExt};
 pub use reman_es_core::{PackageFilter, Select, TaskTable};
 use serde::{Deserialize, Serialize};
-pub use settings::{ProjectBase, ProjectSettings, Setting};
+pub use settings::{ProjectDefaults, ProjectSettings, Setting};
 use strum::{Display, EnumString, VariantNames};
+pub use workspaces::WorkspaceList;
 
 pub const FILE_NAME: &str = "reman.toml";
 
@@ -18,65 +20,40 @@ pub const FILE_NAME: &str = "reman.toml";
 pub struct File {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repository: Option<RepositoryTable>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub workspace: Option<WorkspaceTable>,
+    #[serde(default, skip_serializing_if = "WorkspaceList::is_empty")]
+    pub workspace: WorkspaceList,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<ProjectTable>,
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub languages: IndexMap<String, LanguageTable>,
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub tasks: IndexMap<String, TaskTable>,
-    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
-    pub plugins: IndexMap<String, PluginTable>,
+    /// Catalog names and URLs; `reman workers update` locks their workers.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub catalogs: BTreeMap<String, String>,
+    /// Projects of any language that release at one version.
+    #[serde(
+        default,
+        rename = "version-groups",
+        skip_serializing_if = "IndexMap::is_empty"
+    )]
+    pub version_groups: IndexMap<String, VersionGroupTable>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
-pub struct PluginTable {
-    /// Relative to the repository root.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
-    /// Runs before the worker starts.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub build: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub source: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub ecosystems: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub package_managers: Vec<String>,
-}
-
-pub enum PluginProgram<'a> {
-    Local {
-        path: &'a str,
-        build: Option<&'a str>,
-    },
-    Release {
-        source: &'a str,
-    },
-}
-
-impl PluginTable {
-    pub fn program(&self) -> Result<PluginProgram<'_>> {
-        match (&self.path, &self.source) {
-            (Some(path), None) => Ok(PluginProgram::Local {
-                path,
-                build: self.build.as_deref(),
-            }),
-            (None, Some(source)) if self.build.is_none() => Ok(PluginProgram::Release { source }),
-            (None, Some(_)) => bail!("`build` builds a `path` program, not a `source`"),
-            (Some(_), Some(_)) => bail!("`path` and `source` exclude each other"),
-            (None, None) => bail!("names no program: `path` or `source`"),
-        }
-    }
-}
-
-/// `hosts` accepts linked host keys such as `github = "owner/name"`.
 #[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct VersionGroupTable {
+    /// Globs over project IDs, such as `ts/@typeport/*`.
+    pub projects: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct RepositoryTable {
-    #[serde(flatten)]
-    pub hosts: toml::Table,
+    pub vcs: String,
+    /// Without it, the host whose worker recognizes the remote `origin`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
     #[serde(default = "RepositoryTable::default_tag")]
     pub tag: String,
     #[serde(default = "RepositoryTable::default_changes")]
@@ -103,9 +80,10 @@ impl VersionRaise {
 }
 
 impl RepositoryTable {
-    pub fn new(hosts: toml::Table) -> Self {
+    pub fn new(vcs: &str, host: Option<String>) -> Self {
         RepositoryTable {
-            hosts,
+            vcs: vcs.to_owned(),
+            host,
             tag: Self::default_tag(),
             changes: Self::default_changes(),
             versioning: VersionRaise::default(),
@@ -144,6 +122,9 @@ pub struct LanguageTable {
     pub tasks: IndexMap<String, TaskTable>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub package_manager: Option<String>,
+    /// Without it, the package manager's default registry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub registry: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub publish: bool,
     #[serde(flatten)]
@@ -175,6 +156,9 @@ pub struct ProjectTable {
     pub changelog: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skip: Option<Vec<String>>,
+    /// Globs relative to the repository root: files `release publish` uploads to the app's release.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assets: Vec<String>,
 }
 
 impl ProjectTable {
@@ -187,6 +171,7 @@ impl ProjectTable {
             uses: Vec::new(),
             changelog: None,
             skip: None,
+            assets: Vec::new(),
         }
     }
 }

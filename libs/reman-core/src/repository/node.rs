@@ -1,22 +1,21 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Result, bail};
 use indexmap::IndexMap;
-use reman_es_core::{DefaultTaskTable, Package, PackageDiscovery, PathExt};
-use reman_pm_core::{LockFileHandler, PackageManager};
+use reman_es_core::{DefaultTaskTable, Package};
 
-use crate::config::{ProjectBase, ProjectSettings, TaskTable};
+use crate::config::{ProjectDefaults, ProjectSettings, TaskTable};
 use crate::language::Language;
+use crate::package_manager::PackageManager;
 
 pub struct Workspace {
     pub path: PathBuf,
     pub language: Language,
-    pub package_manager: Option<Arc<dyn PackageManager>>,
+    pub package_manager: Option<Arc<PackageManager>>,
     pub task_defaults: DefaultTaskTable,
     pub prefix: String,
     pub development: bool,
-    pub defaults: ProjectBase,
+    pub defaults: ProjectDefaults,
     pub tasks: IndexMap<String, TaskTable>,
     pub origin: PathBuf,
 }
@@ -31,20 +30,11 @@ impl Workspace {
             .map(|(index, _)| index)
     }
 
-    pub fn discovery(&self) -> Result<&dyn PackageDiscovery> {
-        match (&self.package_manager, self.language.discovery()) {
-            (Some(manager), _) => Ok(&**manager),
-            (None, Some(discovery)) => Ok(discovery),
-            (None, None) => bail!(
-                "{}: {} needs a package manager",
-                self.path.to_slash(),
-                self.language
-            ),
-        }
-    }
-
-    pub fn lock_file_handler(&self) -> Option<&dyn LockFileHandler> {
-        self.package_manager.as_ref()?.lock_file_handler()
+    /// The package manager, when it has lock files.
+    pub fn lock_manager(&self) -> Option<&Arc<PackageManager>> {
+        self.package_manager
+            .as_ref()
+            .filter(|manager| manager.has_lock_files())
     }
 }
 
@@ -54,8 +44,11 @@ pub struct Node {
     pub language: Language,
     pub workspace: usize,
     pub package: Package,
+    /// The group whose packages release at one version: one `[version-groups]` declares, or the ecosystem's, such
+    /// as a Cargo workspace's inherited version.
+    pub version_group: Option<String>,
     pub project: Option<ProjectSettings>,
-    pub defaults: ProjectBase,
+    pub defaults: ProjectDefaults,
     pub tasks: IndexMap<String, TaskTable>,
 }
 

@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
 
-use super::{DefaultTaskTable, FileEditor, FileTree, Package, VersionChange};
+use super::{Command, DefaultTaskTable, FileEditor, FileTree, Package, VersionChange};
 
 pub const FIRST_VERSION: &str = "0.1.0";
 
@@ -19,7 +19,6 @@ pub trait Ecosystem: Send + Sync {
 
     fn version_scheme(&self) -> &dyn VersionScheme;
 
-    /// Returns `None` for ecosystems without package managers.
     fn discovery(&self) -> Option<&dyn PackageDiscovery> {
         None
     }
@@ -65,8 +64,8 @@ pub trait VersionScheme: Send + Sync {
         Ok(Vec::new())
     }
 
-    /// `folders` is a shell-quoted list.
-    fn lock_command(&self, _options: &toml::Table, _folders: &str) -> Result<String> {
+    /// Runs from the repository root.
+    fn lock_command(&self, _options: &toml::Table, _folders: &[PathBuf]) -> Result<Command> {
         bail!("its versions can't be locked")
     }
 

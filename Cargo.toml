@@ -3,41 +3,52 @@ resolver = "3"
 members = ["apps/*", "libs/*"]
 
 [workspace.package]
-version = "0.2.0"
+version = "1.0.0"
 edition = "2024"
 license = "MIT"
 rust-version = "1.93"
 repository = "https://github.com/ayecue/reman"
-# Tests read the repository's fixtures; LICENSE links to the root license.
+# Tests use root fixtures; LICENSE links to the root license.
 include = ["/src/**/*", "/CHANGELOG.md", "/LICENSE"]
 
 [workspace.dependencies]
 # Path dependencies carry the workspace version, which `cargo package` writes into the packages. Crates name
 # reman-test-support in their dev-dependencies by path alone: a versioned dev-dependency on a crate that depends on them
 # would make a cycle that `cargo package --workspace` can't order.
-reman-core = { version = "0.2.0", path = "libs/reman-core" }
-reman-es-core = { version = "0.2.0", path = "libs/reman-es-core" }
-reman-es-dotnet = { version = "0.2.0", path = "libs/reman-es-dotnet" }
-reman-es-rust = { version = "0.2.0", path = "libs/reman-es-rust" }
-reman-es-typescript = { version = "0.2.0", path = "libs/reman-es-typescript" }
-reman-host-core = { version = "0.2.0", path = "libs/reman-host-core" }
-reman-host-github = { version = "0.2.0", path = "libs/reman-host-github" }
-reman-pm-cargo = { version = "0.2.0", path = "libs/reman-pm-cargo" }
-reman-pm-core = { version = "0.2.0", path = "libs/reman-pm-core" }
-reman-pm-dotnet = { version = "0.2.0", path = "libs/reman-pm-dotnet" }
-reman-pm-npm = { version = "0.2.0", path = "libs/reman-pm-npm" }
-reman-pm-pnpm = { version = "0.2.0", path = "libs/reman-pm-pnpm" }
-reman-vcs-core = { version = "0.2.0", path = "libs/reman-vcs-core" }
-reman-vcs-git = { version = "0.2.0", path = "libs/reman-vcs-git" }
-reman-worker = { version = "0.2.0", path = "libs/reman-worker" }
-reman-worker-client = { version = "0.2.0", path = "libs/reman-worker-client" }
-reman-worker-protocol = { version = "0.2.0", path = "libs/reman-worker-protocol" }
+reman-cli = { version = "1.0.0", path = "apps/reman-cli" }
+reman-core = { version = "1.0.0", path = "libs/reman-core" }
+reman-dotnet = { version = "1.0.0", path = "apps/reman-dotnet" }
+reman-es-core = { version = "1.0.0", path = "libs/reman-es-core" }
+reman-es-dotnet = { version = "1.0.0", path = "libs/reman-es-dotnet" }
+reman-es-rust = { version = "1.0.0", path = "libs/reman-es-rust" }
+reman-es-typescript = { version = "1.0.0", path = "libs/reman-es-typescript" }
+reman-git = { version = "1.0.0", path = "apps/reman-git" }
+reman-github = { version = "1.0.0", path = "apps/reman-github" }
+reman-host-core = { version = "1.0.0", path = "libs/reman-host-core" }
+reman-host-github = { version = "1.0.0", path = "libs/reman-host-github" }
+reman-http = { version = "1.0.0", path = "libs/reman-http" }
+reman-pm-cargo = { version = "1.0.0", path = "libs/reman-pm-cargo" }
+reman-pm-core = { version = "1.0.0", path = "libs/reman-pm-core" }
+reman-pm-dotnet = { version = "1.0.0", path = "libs/reman-pm-dotnet" }
+reman-pm-npm = { version = "1.0.0", path = "libs/reman-pm-npm" }
+reman-pm-pnpm = { version = "1.0.0", path = "libs/reman-pm-pnpm" }
+reman-protocol-client = { version = "1.0.0", path = "libs/reman-protocol-client" }
+reman-protocol-provider = { version = "1.0.0", path = "libs/reman-protocol-provider" }
+reman-schema = { version = "1.0.0", path = "libs/reman-schema" }
+reman-rust = { version = "1.0.0", path = "apps/reman-rust" }
+reman-typescript = { version = "1.0.0", path = "apps/reman-typescript" }
+reman-vcs-core = { version = "1.0.0", path = "libs/reman-vcs-core" }
+reman-vcs-git = { version = "1.0.0", path = "libs/reman-vcs-git" }
+reman-worker = { version = "1.0.0", path = "libs/reman-worker" }
+reman-worker-manager = { version = "1.0.0", path = "libs/reman-worker-manager" }
 
-duplex-core = "0.1.0"
-duplex-driver-stream = "0.1.0"
-typecast-binary = "0.1.0"
-typecast-core = "0.1.0"
-typedef-core = "0.1.0"
+duplex-core = "0.2.0"
+duplex-driver-stream = "0.2.0"
+duplex-driver-process = "0.2.0"
+duplex-tokio = "0.2.0"
+typecast-binary = "0.2.0"
+typecast-core = "0.2.0"
+typedef-core = "0.2.0"
 
 anyhow = "1"
 cargo-lock = "11"
@@ -49,7 +60,6 @@ ignore = "0.4"
 indexmap = { version = "2", features = ["serde"] }
 jiff = { version = "0.2.39", features = ["serde"] }
 jsonc-parser = { version = "0.34.0", features = ["cst"] }
-octocrab = { version = "0.54", default-features = false, features = ["default-client", "follow-redirect", "retry", "rustls", "rustls-ring", "timeout"] }
 pulldown-cmark = { version = "0.13.6", default-features = false }
 regex = "1"
 roxmltree = "0.21"

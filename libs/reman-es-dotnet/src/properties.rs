@@ -4,29 +4,29 @@ use std::sync::LazyLock;
 
 use anyhow::{Result, bail};
 use regex::Regex;
-use reman_es_core::{PathExt, Reference, Scope};
+use reman_es_core::{Dependency, PathExt, Reference, Scope, Target};
 
 use super::msbuild::MsBuildFile;
 
 const IMPORT_DEPTH: usize = 8;
 
 #[derive(Default)]
-pub struct FolderPropertyTable {
-    folders: BTreeMap<String, PathBuf>,
+pub struct FolderPropertyResolver {
+    property_folders: BTreeMap<String, PathBuf>,
 }
 
-impl FolderPropertyTable {
+impl FolderPropertyResolver {
     pub fn from_directory(root: &Path, directory: &Path) -> Result<Self> {
-        let mut properties = FolderPropertyTable::default();
+        let mut resolver = FolderPropertyResolver::default();
 
         if let Some(props) = MsBuildFile::find_nearest_props(root, directory) {
-            properties.read(root, &props, 0)?;
+            resolver.read(root, &props, 0)?;
         }
 
-        Ok(properties)
+        Ok(resolver)
     }
 
-    pub fn references(
+    pub fn find_references(
         &self,
         file: &MsBuildFile<'_>,
         scope: Scope,
@@ -38,7 +38,7 @@ impl FolderPropertyTable {
         file.expressions()
             .flat_map(|expression| PROPERTY.captures_iter(expression))
             .filter_map(|captures| {
-                let folder = self.folders.get(&captures[1])?;
+                let folder = self.property_folders.get(&captures[1])?;
                 let tail = captures[2].replace('\\', "/");
                 let path = folder.join(tail.trim_start_matches('/')).normalize();
                 let path = if MsBuildFile::is_project(&path) {
@@ -51,6 +51,27 @@ impl FolderPropertyTable {
                     path,
                     scope,
                     source: source.to_owned(),
+                })
+            })
+            .collect()
+    }
+
+    /// For example, `$(Typeport)libs/core/Core.csproj`.
+    pub fn find_project_references(&self, file: &MsBuildFile<'_>, scope: Scope) -> Vec<Dependency> {
+        static PROJECT: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"^\$\((\w+)\)([^$';*]+)$").unwrap());
+
+        file.element_attributes("ProjectReference", "Include")
+            .filter_map(|include| {
+                let captures = PROJECT.captures(include)?;
+                let folder = self.property_folders.get(&captures[1])?;
+                let path = folder
+                    .join(captures[2].replace('\\', "/").trim_start_matches('/'))
+                    .normalize();
+
+                Some(Dependency {
+                    target: Target::Path(path.parent().unwrap_or(Path::new("")).to_path_buf()),
+                    scope,
                 })
             })
             .collect()
@@ -69,7 +90,7 @@ impl FolderPropertyTable {
         let file = MsBuildFile::parse(&text, props)?;
         let directory = props.parent().unwrap_or(Path::new(""));
 
-        for project in file.attributes("Import", "Project") {
+        for project in file.element_attributes("Import", "Project") {
             let import = if project.contains("GetPathOfFileAbove") {
                 directory
                     .parent()
@@ -85,9 +106,9 @@ impl FolderPropertyTable {
             }
         }
 
-        for (name, value) in file.properties() {
+        for (name, value) in file.property_values() {
             if let Some(captures) = FULL_PATH.captures(value) {
-                self.folders
+                self.property_folders
                     .insert(name.to_owned(), directory.join(&captures[1]).normalize());
             }
         }

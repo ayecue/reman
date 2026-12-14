@@ -2,115 +2,115 @@
 
 reman is a release manager for repositories containing packages in several languages. It discovers packages in Cargo,
 pnpm, npm and .NET workspaces, assigns versions from change files to packages marked as projects, updates their
-changelogs and manifests, publishes GitHub releases, and runs configured lint, test, generate and build tasks in
-dependency order. Tasks can be restricted to packages changed since a release and their dependents.
+changelogs and manifests, uploads them to crates.io, npm and NuGet, publishes GitHub releases with their assets, and
+runs configured lint, test, generate and build tasks in dependency order. Tasks can be restricted to packages changed
+since a release and their dependents.
 
 ```sh
-cargo install reman-cli      # the `reman` command
+cargo install reman-cli      # the `reman` command (or `cargo binstall reman-cli` for the release binary)
+reman workers update         # locks the workers of [catalogs] in reman.lock
+reman workers install        # downloads the locked workers for this platform
 reman init --dry-run         # proposes reman.toml files, changelogs and the first release record
 reman check                  # configuration, versions, change files, and changes without a change file
 reman change rs/core:minor -m "Parse comments."
 reman release prepare        # versions, changelogs and the release record of the pending changes
-reman release publish        # uploads to registries, tags and GitHub releases of the released apps
+reman release publish        # uploads to registries, tags and releases the released apps on the host
 reman lint --since           # the lint tasks of the packages changed since the release
 ```
 
-File-oriented commands read Git history in process and edit only working-tree files. They never stage, commit, push,
-or create local tags. `--dry-run` prints file diffs without writing them. Task commands execute the configured shell
-commands. `release publish` runs the registries' upload commands and uses the GitHub API; it doesn't tag the local
+File-oriented commands edit only working-tree files. They never stage, commit, push, or create local tags.
+`--dry-run` prints file diffs without writing them. Task commands execute the configured shell commands.
+`release publish` runs the package managers' upload commands and uses the host's API; it doesn't tag the local
 repository or push HEAD. The global `--root` option accepts any folder inside the repository and defaults to the
 current folder.
+
+## Workers
+
+reman has no built-in ecosystem, package manager, registry, version control or host. Each is provided by a **worker**, a
+program reman starts when a command first needs it and communicates with over its standard input and output. reman's own
+release ships five workers, which its catalog lists:
+
+| Worker | Serves |
+|---|---|
+| `reman-rust` | the ecosystem `rust`, the package manager `cargo`, the registry `crates.io` |
+| `reman-typescript` | the ecosystem `typescript`, the package managers `npm` and `pnpm`, the registry `npm` |
+| `reman-dotnet` | the ecosystem `dotnet`, the package manager `dotnet`, the registry `nuget` |
+| `reman-git` | the version control `git` |
+| `reman-github` | the host `github` |
+
+The root `reman.toml` names the catalogs to take workers from; `reman workers update` writes the versions and SHA-256
+of their binaries into `reman.lock`, which the repository commits, and `reman workers install` downloads them. No
+other command downloads anything. Tokens never reach a worker: reman sends a registry's or host's authenticated
+requests for it, only to the origins the worker declares. See [workers.md](docs/workers.md).
 
 ## Documentation
 
 - [Configuration and commands](docs/configuration.md): `reman.toml`, change files, checks, releases, publication,
   tasks, dependency versions, `init`.
-- [Ecosystems and package managers](docs/ecosystems.md): what each language and package manager discovers, writes
-  and runs by default.
-- [Workers and the reman-worker protocol](docs/workers.md): ecosystems in their own programs, `[plugins]`.
-- [Writing an ecosystem plugin](docs/plugins.md): the traits, a worker, a composed binary, tests.
-- [Releasing reman](docs/releasing.md): its version group, the release workflow with trusted publishing to crates.io
-  and GitHub, the first publish from a local `.env`.
-- [Distributing a worker](docs/distribution.md): release assets, `reman-plugin.json`, `source`, `reman.lock`, the
-  `reman plugins` commands and the cache.
+- [Ecosystems, package managers and registries](docs/ecosystems.md): what the official workers discover, write, run
+  and upload.
+- [Workers](docs/workers.md): the five worker kinds and their protocols, the worker lifecycle, tokens and requests.
+- [Writing a worker](docs/writing-workers.md): the traits, a worker program, tests.
+- [Distributing workers](docs/distribution.md): catalogs, `reman.lock`, the `reman workers` commands, the store.
+- [Releasing reman](docs/releasing.md): its version group, the release workflow with its binaries, workers and
+  catalog, trusted publishing, and how reman's own repository runs the workers of its commit.
 
 ## Crates
 
-The `reman` command is in `apps/reman-cli`, the crates it composes in `libs/`, each in a folder of its crate's name.
-
 ```text
-reman-cli ──► reman-core ──► reman-es-core, reman-pm-core, reman-vcs-core, reman-host-core
-   │
-   ├─ rust ───────► reman-es-rust ◄── reman-pm-cargo
-   ├─ typescript ─► reman-es-typescript ◄── reman-pm-pnpm, reman-pm-npm
-   ├─ dotnet ─────► reman-es-dotnet ◄── reman-pm-dotnet
-   ├─ git ────────► reman-vcs-git (gix)
-   ├─ github ─────► reman-host-github (octocrab)
-   └─ workers ────► reman-worker-client ──► reman-worker-protocol ◄── reman-worker
-                                                  └──► typeport: duplex-core, duplex-driver-stream
+reman-cli ──► reman-core ──► reman-worker-manager ──► reman-protocol-client ──┐
+                   │                   │                                      ├──► reman-schema ──► reman-es-core
+                   └───────────────────┴──► reman-http                        │
+reman-worker ──► reman-protocol-provider (a feature per kind) ────────────────┘
+     └──► reman-es-core, and per feature reman-pm-core, reman-vcs-core, reman-host-core, reman-http
+
+The protocol crates build on typeport's duplex-core; reman-worker-manager and reman-worker on duplex-driver-stream.
+
+apps/reman-rust ─────── reman-worker + reman-es-rust, reman-pm-cargo
+apps/reman-typescript ─ reman-worker + reman-es-typescript, reman-pm-npm, reman-pm-pnpm
+apps/reman-dotnet ───── reman-worker + reman-es-dotnet, reman-pm-dotnet
+apps/reman-git ──────── reman-worker + reman-vcs-git (gix)
+apps/reman-github ───── reman-worker + reman-host-github
 ```
 
 | Crate | Purpose |
 |---|---|
-| `reman-core` | The repository model, graph, change files, release plan, checks, task selection and configuration; `Reman::builder()` registers the crates below at run time. |
-| `reman-cli` | The `reman` command: `Cli::execute(Cli::builder())`, where `Cli::builder()` registers the crates of its features (`rust`, `typescript`, `dotnet`, `git`, `github`, `workers`, all default). |
-| `reman-es-core` | The traits of an ecosystem (`Ecosystem`, `PackageDiscovery`, `VersionScheme`), its default tasks and the package model. |
-| `reman-es-rust`, `reman-es-typescript`, `reman-es-dotnet` | The manifests, versions and default tasks of Rust, TypeScript and .NET. |
-| `reman-pm-core` | The traits of a package manager (`PackageManager`, `LockFileHandler`), built on an ecosystem. |
-| `reman-pm-cargo`, `reman-pm-pnpm`, `reman-pm-npm`, `reman-pm-dotnet` | Workspaces, lock files, registry versions and commands of Cargo, pnpm, npm and the dotnet CLI. |
-| `reman-vcs-core`, `reman-vcs-git` | The `VersionControl` and `Checkout` traits, version control in memory for tests, and git through gix. |
-| `reman-host-core`, `reman-host-github` | The `Host` trait, a host in memory for tests, and GitHub releases through octocrab. |
-| `reman-worker-protocol` | The `reman-worker` protocol between reman and its workers: the bindings `typeport generate` writes from `protocols/reman-worker`, and conversions to reman's types. |
-| `reman-worker` | A worker program that serves ecosystems and package managers: `Worker::new().ecosystem(..).serve()`. |
-| `reman-worker-client` | The `[plugins]` loader, worker client, and ecosystem and package manager adapters that call a worker; release manifests, `reman.lock` and the cache of downloaded workers. |
-| `reman-test-support` | Repositories in temporary folders for the tests of reman and of ecosystems. |
-| `reman-worker-test` | The workers and tests of the protocol; private. |
-
-## Plugins and workers
-
-An ecosystem or package manager that reman doesn't link in runs in a worker: a native program serving the
-`reman-worker` protocol on its standard input and output, named in the root `reman.toml`:
-
-```toml
-[plugins.typeport]
-path = "target/debug/reman-typeport-worker"
-build = "cargo build --quiet -p reman-typeport-worker"
-ecosystems = ["schema", "duplex"]
-```
-
-A released worker is named by its release manifest instead, and `reman plugins install` downloads the binary that the
-checked-in `reman.lock` pins:
-
-```toml
-[plugins.typeport]
-source = "https://github.com/ayecue/typeport/releases/download/v0.1.0/reman-plugin.json"
-ecosystems = ["schema", "duplex"]
-```
-
-reman starts it when it loads the repository, sends it the calls of a workspace or a release in one message each, and
-stops it when the run ends. typeport's duplex protocols and typedef schemas are served this way. A binary can also link
-ecosystems in by composing `reman-cli`. See [workers.md](docs/workers.md) and [plugins.md](docs/plugins.md).
+| `reman-cli` | The `reman` command. |
+| `reman-core` | The repository model, graph, change files, release plan, checks, publication, task selection and configuration, and the clients of the five worker kinds. |
+| `reman-worker-manager` | Catalogs, `reman.lock`, the store of installed workers, and a run's worker processes and the requests they send through reman. |
+| `reman-schema` | The Rust bindings of the schema `reman` the protocols share, which `typeport generate` writes, and their conversions to reman's types. |
+| `reman-protocol-client` | reman's side of the five worker protocols, generated. |
+| `reman-protocol-provider` | A worker's side of the five worker protocols, generated; a feature per kind (`ecosystem`, `package-manager`, `registry`, `vcs`, `host`), none by default. |
+| `reman-worker` | A worker program serving the kinds its features enable: `Worker::new().ecosystem(..).registry(..).serve()`. |
+| `reman-http` | HTTPS requests, origins and the retry policy. |
+| `reman-es-core`, `reman-pm-core`, `reman-vcs-core`, `reman-host-core` | The traits a worker implements, and version control and a host in memory for tests. |
+| `reman-es-*`, `reman-pm-*`, `reman-vcs-git`, `reman-host-github` | The implementations the official workers compose; not published. |
+| `reman-rust`, `reman-typescript`, `reman-dotnet`, `reman-git`, `reman-github` | The official workers, released as binaries; not published. |
+| `reman-test-support`, `reman-test-worker`, `reman-worker-test-support`, `reman-cli-test` | Test repositories, workers, worker binaries started as reman starts them, and command-line tests; not published. |
 
 ## Development
 
 reman builds on [typeport](https://github.com/ayecue/typeport)'s `duplex-core` and `duplex-driver-stream` for the
-worker protocol, from crates.io. typeport in turn will manage its releases with a released reman, and its duplex and
-schema plugins for reman move into typeport's main branch then.
+worker protocols, from crates.io.
 
-reman manages its own repository: the root [`reman.toml`](reman.toml) declares the Cargo workspace and its
-projects, and `cargo reman` (an alias of `cargo run -p reman-cli --`) runs it.
+reman manages its own repository: the root [`reman.toml`](reman.toml) declares the Cargo workspace and its projects,
+and `cargo reman` (an alias of `cargo run -p reman-cli --`) runs it. A core that changes a protocol can't talk to
+released workers, so reman's own repository always runs the workers built from the same commit:
+`scripts/install-workers.sh` builds them, lists them in a catalog of `file://` URLs and installs them. Its
+`reman.lock` is therefore ignored by Git; other repositories commit theirs.
 
 ```sh
+scripts/install-workers.sh   # after a checkout or a change to a worker
 cargo reman check
-cargo reman lint     # nightly rustfmt, clippy -D warnings, the protocol history and bindings, dependency versions
-cargo reman test     # cargo-nextest
+cargo reman lint             # nightly rustfmt, clippy -D warnings, the protocol histories and bindings, dependency versions
+scripts/check-crate-graph.sh # the workers link only their kinds' provider side, reman only the client side
+cargo reman test             # cargo-nextest
 cargo reman show reman-cli
 ```
 
 The `histories` and `bindings` lint tasks run the `typeport` command, which
-`cargo install typeport-cli --version 0.1.0 --locked` installs. op-lint, a
-naming and comment linter, runs separately from its own checkout:
-`cargo run --manifest-path ../op-lint/Cargo.toml -p op-lint -- --root "$PWD"`.
+`cargo install typeport-cli --version 0.2.0 --locked` installs. op-lint, a naming and comment linter, runs separately
+from its own checkout: `cargo run --manifest-path ../op-lint/Cargo.toml -p op-lint -- --root "$PWD"`.
 
 ## License
 

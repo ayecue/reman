@@ -1,11 +1,11 @@
 use reman_core::check::Check;
 
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 use crate::support::check::create_lock_with_serde;
 
 #[test]
 fn should_report_a_project_whose_locked_dependency_changed() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture
         .write_cargo_workspace("rs")

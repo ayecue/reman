@@ -6,7 +6,7 @@ use gix::revision::walk::Sorting;
 use gix::status::UntrackedFiles;
 use gix::status::tree_index::TrackRenames;
 use gix::traverse::commit::simple::CommitTimeOrder;
-use reman_vcs_core::{Checkout, VersionControl};
+use reman_vcs_core::{Checkout, FileSpan, VersionControl};
 
 pub struct Git;
 
@@ -15,7 +15,15 @@ pub struct GitCheckout {
     prefix: PathBuf,
 }
 
+impl Git {
+    pub const NAME: &str = "git";
+}
+
 impl VersionControl for Git {
+    fn name(&self) -> &str {
+        Self::NAME
+    }
+
     fn open(&self, folder: &Path) -> Result<Box<dyn Checkout>> {
         Ok(Box::new(GitCheckout::open(folder)?))
     }
@@ -60,12 +68,13 @@ impl GitCheckout {
             return Ok(None);
         }
 
-        let data = std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?;
+        let contents =
+            std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?;
 
         Ok(Some(gix::objs::compute_hash(
             self.repository.object_hash(),
             gix::objs::Kind::Blob,
-            &data,
+            &contents,
         )?))
     }
 
@@ -89,8 +98,12 @@ impl Checkout for GitCheckout {
         Ok(std::path::absolute(workdir)?)
     }
 
-    fn resolve(&self, revision: &str) -> Result<String> {
-        Ok(self.commit(revision)?.to_string())
+    fn resolve(&self, revision: &str) -> Result<Option<String>> {
+        let Ok(object) = self.repository.rev_parse_single(revision) else {
+            return Ok(None);
+        };
+
+        Ok(Some(object.object()?.peel_to_commit()?.id.to_string()))
     }
 
     fn is_ancestor(&self, ancestor: &str, descendant: &str) -> Result<bool> {
@@ -117,14 +130,14 @@ impl Checkout for GitCheckout {
 
         for info in walk {
             let info = info?;
-            let entry = self.entry_at(info.id, &self.prefix.join(path))?;
-            let parents = info
+            let blob = self.entry_at(info.id, &self.prefix.join(path))?;
+            let parent_blobs = info
                 .parent_ids()
                 .map(|parent| self.entry_at(parent.detach(), &self.prefix.join(path)))
                 .collect::<Result<Vec<_>>>()?;
-            let changes_path = match parents.as_slice() {
-                [] => entry.is_some(),
-                parents => parents.iter().all(|parent| *parent != entry),
+            let changes_path = match parent_blobs.as_slice() {
+                [] => blob.is_some(),
+                parent_blobs => parent_blobs.iter().all(|parent| *parent != blob),
             };
 
             if changes_path {
@@ -139,14 +152,17 @@ impl Checkout for GitCheckout {
         let base_commit = self.commit(base)?;
         let base = self.repository.find_commit(base_commit)?.tree()?;
         let head = self.repository.head_commit()?.tree()?;
-        let mut options = gix::diff::Options::default().with_rewrites(None);
+        let mut diff_options = gix::diff::Options::default().with_rewrites(None);
 
-        options.track_path();
+        diff_options.track_path();
 
         let mut files = Vec::new();
 
         // gix reports both tree changes and the changes within them.
-        for change in self.repository.diff_tree_to_tree(&base, &head, options)? {
+        for change in self
+            .repository
+            .diff_tree_to_tree(&base, &head, diff_options)?
+        {
             if !change.entry_mode().is_tree() {
                 files.extend(self.resolve_relative_path(change.location())?);
             }
@@ -180,23 +196,65 @@ impl Checkout for GitCheckout {
         ))
     }
 
+    fn file_history(&self, revision: &str, path: &Path) -> Result<Vec<FileSpan>> {
+        let path = self.prefix.join(path);
+        let mut spans = Vec::<(FileSpan, Option<ObjectId>)>::new();
+        let mut next = Some(self.commit(revision)?);
+
+        while let Some(id) = next {
+            let commit = self.repository.find_commit(id)?;
+            let blob = commit
+                .tree()?
+                .lookup_entry_by_path(&path)?
+                .map(|entry| entry.object_id());
+
+            match spans.last_mut() {
+                Some((span, span_blob)) if *span_blob == blob => span.oldest = id.to_string(),
+                _ => spans.push((
+                    FileSpan {
+                        newest: id.to_string(),
+                        oldest: id.to_string(),
+                        text: None,
+                    },
+                    blob,
+                )),
+            }
+
+            next = commit.parent_ids().next().map(|parent| parent.detach());
+        }
+
+        spans
+            .into_iter()
+            .map(|(span, blob)| {
+                let text = match blob {
+                    Some(blob) => Some(
+                        String::from_utf8_lossy(&self.repository.find_object(blob)?.data)
+                            .into_owned(),
+                    ),
+                    None => None,
+                };
+
+                Ok(FileSpan { text, ..span })
+            })
+            .collect()
+    }
+
     fn tag_commit(&self, tag: &str) -> Result<Option<String>> {
-        if !self.has_tag(tag)? {
+        let reference = format!("refs/tags/{tag}");
+
+        if self
+            .repository
+            .try_find_reference(reference.as_str())?
+            .is_none()
+        {
             return Ok(None);
         }
 
-        self.resolve(&format!("refs/tags/{tag}")).map(Some)
-    }
-
-    fn has_tag(&self, tag: &str) -> Result<bool> {
-        Ok(self
-            .repository
-            .try_find_reference(format!("refs/tags/{tag}").as_str())?
-            .is_some())
+        Ok(Some(self.commit(&reference)?.to_string()))
     }
 
     fn status(&self) -> Result<Vec<PathBuf>> {
-        let items = self
+        let changes = self
             .repository
             .status(gix::progress::Discard)?
             .untracked_files(UntrackedFiles::Files)
@@ -204,8 +262,8 @@ impl Checkout for GitCheckout {
             .into_iter(Vec::new())?;
         let mut paths = Vec::new();
 
-        for item in items {
-            paths.extend(self.resolve_relative_path(item?.location())?);
+        for change in changes {
+            paths.extend(self.resolve_relative_path(change?.location())?);
         }
 
         paths.sort();

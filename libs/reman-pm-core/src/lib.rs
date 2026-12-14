@@ -1,11 +1,11 @@
-mod http;
-
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use anyhow::Result;
-pub use http::HttpClient;
-use reman_es_core::{DefaultTaskTable, FileEditor, Package, PackageDiscovery, VersionChange};
+use anyhow::{Result, bail};
+use reman_es_core::{
+    Command, DefaultTaskTable, FileEditor, Package, PackageDiscovery, VersionChange,
+};
+use reman_http::{AuthorizedClient, HttpClient};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RegistryPackage {
@@ -19,21 +19,43 @@ pub enum LockChange {
     Package(String),
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PublishCommand {
-    pub arguments: Vec<String>,
-    pub environment_overrides: Vec<(String, String)>,
+/// `packages` is in dependency order.
+pub struct PublishRequest<'a> {
+    pub root: &'a Path,
+    pub registry: &'a str,
+    /// Relative to `root`.
+    pub workspace: &'a Path,
+    pub packages: Vec<PublishPackage<'a>>,
+    /// Absolute.
+    pub output: &'a Path,
 }
 
-impl PublishCommand {
-    pub fn format(&self) -> String {
-        self.environment_overrides
-            .iter()
-            .map(|(name, value)| format!("{name}={value}"))
-            .chain(self.arguments.iter().cloned())
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
+pub struct PublishPackage<'a> {
+    pub package: &'a Package,
+    /// An absolute path of a package file to upload instead of packing the package from its sources.
+    pub file: Option<PathBuf>,
+}
+
+/// Paths in `removals` and `files` are absolute. Removals happen before the first upload of a real run; files are
+/// written before its commands.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PublishPlan {
+    pub removals: Vec<PathBuf>,
+    pub files: Vec<(PathBuf, String)>,
+    pub steps: Vec<PublishStep>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PublishStep {
+    pub packages: Vec<String>,
+    pub commands: Vec<Command>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UploadFailure {
+    RateLimit(SystemTime),
+    Duplicate,
+    Other,
 }
 
 pub trait PackageManager: PackageDiscovery {
@@ -41,7 +63,6 @@ pub trait PackageManager: PackageDiscovery {
 
     fn ecosystem(&self) -> &str;
 
-    /// Build-output folders excluded from package discovery.
     fn build_folders(&self) -> Vec<String> {
         Vec::new()
     }
@@ -53,7 +74,21 @@ pub trait PackageManager: PackageDiscovery {
         None
     }
 
-    fn registry(&self) -> Option<&dyn Registry> {
+    /// The registry it publishes to by default.
+    fn registry(&self) -> Option<&str> {
+        None
+    }
+
+    fn publish_plan(&self, request: &PublishRequest<'_>) -> Result<PublishPlan> {
+        bail!(
+            "{} publishes to no registry `{}`",
+            self.name(),
+            request.registry
+        )
+    }
+
+    /// `None` means the package manager cannot upload a package file.
+    fn package_file_name(&self, _package: &Package) -> Option<String> {
         None
     }
 
@@ -65,21 +100,29 @@ pub trait PackageManager: PackageDiscovery {
 pub trait Registry: Send + Sync {
     fn name(&self) -> &str;
 
-    /// Any variable can supply the upload token.
     fn token_variables(&self) -> &[&str];
 
-    fn has_version(&self, http: &HttpClient, package: &Package, version: &str) -> Result<bool>;
+    fn token_origins(&self) -> Vec<String>;
 
-    /// Runs in the workspace folder and uploads the packages, in the order of their dependencies.
-    fn publish_command(&self, packages: &[&Package]) -> PublishCommand;
+    /// The `Authorization` value with `{token}` for the token.
+    fn authorization(&self) -> &str;
 
-    /// Called before a real upload, not a dry run.
-    fn prepare_publish(&self, _workspace: &Path, _packages: &[&Package]) -> Result<()> {
-        Ok(())
+    /// Variables whose presence lets the upload commands authenticate through the CI's identity instead of a token.
+    fn identity_variables(&self) -> &[&str] {
+        &[]
     }
 
-    fn parse_retry_time(&self, _stderr: &str) -> Option<SystemTime> {
-        None
+    /// `http` reads anonymously; `client` sends through reman, with the token when reman has one.
+    fn has_version(
+        &self,
+        http: &HttpClient,
+        client: &dyn AuthorizedClient,
+        name: &str,
+        version: &str,
+    ) -> Result<bool>;
+
+    fn classify_failure(&self, _output: &str) -> UploadFailure {
+        UploadFailure::Other
     }
 }
 

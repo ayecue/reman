@@ -1,7 +1,7 @@
 use reman_core::release::changelog::Changelog;
 use reman_core::release::{PublishOptions, Publisher};
 
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 use crate::support::release::{apply, create_diamond, create_plan, format_versions};
 
 #[test]
@@ -57,7 +57,7 @@ fn should_bump_a_project_named_twice_in_one_change_file_by_its_furthest_level() 
     );
     apply(&repository);
     assert_eq!(
-        fixture.read("rs/app/CHANGELOG.md"),
+        fixture.read_file("rs/app/CHANGELOG.md"),
         "# app\n\n## 1.0.0 · 2026-02-02\n\n### Major changes\n\n- Twice.\n"
     );
 }
@@ -81,7 +81,7 @@ fn should_prefix_a_dependency_note_with_the_project_it_was_made_in() {
     fixture.write_change_file("core", &[("core", "minor")], "Faster lookups.");
     apply(&fixture.repository());
 
-    let changelog = fixture.read("rs/app/CHANGELOG.md");
+    let changelog = fixture.read_file("rs/app/CHANGELOG.md");
 
     assert_eq!(
         changelog,
@@ -100,7 +100,7 @@ fn should_write_a_change_reaching_a_project_twice_once() {
     );
     apply(&fixture.repository());
 
-    let changelog = fixture.read("rs/app/CHANGELOG.md");
+    let changelog = fixture.read_file("rs/app/CHANGELOG.md");
 
     assert_eq!(
         changelog,
@@ -117,7 +117,7 @@ fn should_move_the_change_files_into_the_folder_of_the_release() {
 
     let change_file_state = (
         fixture.exists(".changes/pending/core.md"),
-        fixture.read(".changes/2026-02-02/core.md"),
+        fixture.read_file(".changes/2026-02-02/core.md"),
     );
 
     assert_eq!(
@@ -147,7 +147,7 @@ fn should_record_the_released_versions() {
     fixture.write_change_file("core", &[("core", "patch")], "Core.");
     apply(&fixture.repository());
 
-    let record = fixture.read(".changes/release.toml");
+    let record = fixture.read_file(".changes/release.toml");
 
     assert!(
         record.contains("\"rs/core\" = \"0.1.1\"") && record.contains("\"rs/left\" = \"0.1.1\""),
@@ -331,7 +331,7 @@ fn should_read_the_notes_of_a_release_up_to_the_next() {
 
 #[test]
 fn should_refuse_a_lock_command_of_a_language_without_one() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture.write_file(
         "reman.toml",
@@ -341,12 +341,7 @@ fn should_refuse_a_lock_command_of_a_language_without_one() {
         ),
     );
 
-    let error = fixture
-        .reman()
-        .load(fixture.root())
-        .err()
-        .unwrap()
-        .to_string();
+    let error = fixture.reman().load().err().unwrap().to_string();
 
     assert_eq!(error, "[languages.rust]: unknown key `lock`");
 }

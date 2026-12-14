@@ -24,11 +24,11 @@ impl CargoHome {
     }
 
     /// Cargo does not refresh registry sources for an unchanged version, so publication can use stale sources.
-    pub fn remove_registry_sources(&self, packages: &[&Package]) -> Result<()> {
+    pub fn find_registry_sources(&self, packages: &[&Package]) -> Result<Vec<PathBuf>> {
         let sources = self.root.join("registry").join("src");
 
         if !sources.is_dir() {
-            return Ok(());
+            return Ok(Vec::new());
         }
 
         let package_folder_names = packages
@@ -39,6 +39,7 @@ impl CargoHome {
                 Some(format!("{}-{version}", package.name))
             })
             .collect::<Vec<_>>();
+        let mut folders = Vec::new();
 
         for registry in
             std::fs::read_dir(&sources).with_context(|| format!("reading {}", sources.display()))?
@@ -55,12 +56,11 @@ impl CargoHome {
                 let package_folder = registry.path().join(package_folder_name);
 
                 if package_folder.is_dir() {
-                    std::fs::remove_dir_all(&package_folder)
-                        .with_context(|| format!("removing {}", package_folder.display()))?;
+                    folders.push(package_folder);
                 }
             }
         }
 
-        Ok(())
+        Ok(folders)
     }
 }

@@ -5,20 +5,7 @@
 + protocol settings protocol
 + peer provider
 + peer client
-+ struct WorkerDescription
-+ struct EcosystemDescription
-+ struct PackageManagerDescription
-+ struct Options
-+ union Discovery
-+ enum VersionSource
-+ struct Package
-+ struct Dependency
-+ union Target
-+ enum Scope
-+ struct Reference
-+ struct VersionState
-+ struct VersionChange
-+ struct FileWrite
-+ union LockChange
-+ struct RegistryPackage
-+ union WorkerFailure
++ import reman
++ struct DescribeResponse
++ struct ProtocolVersion
++ union Failure

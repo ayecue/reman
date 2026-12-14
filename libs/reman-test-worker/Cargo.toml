@@ -1,0 +1,44 @@
+[package]
+name = "reman-test-worker"
+description = "A worker for the tests of reman's workers: an ecosystem versioned by its history and a host that reports on its process"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-es-core.workspace = true
+reman-host-core.workspace = true
+reman-http.workspace = true
+reman-worker = { workspace = true, features = ["ecosystem", "host"] }
+anyhow.workspace = true
+tokio = { workspace = true, features = ["io-std"] }
+toml.workspace = true
+
+[dev-dependencies]
+reman-worker = { workspace = true, features = ["ecosystem", "host"] }
+reman-protocol-client.workspace = true
+reman-protocol-provider = { workspace = true, features = ["ecosystem", "package-manager", "registry", "vcs", "host"] }
+reman-schema.workspace = true
+reman-test-support = { path = "../reman-test-support" }
+reman-worker-manager.workspace = true
+duplex-core.workspace = true
+duplex-driver-stream.workspace = true
+typecast-binary.workspace = true
+typecast-core.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["io-util", "rt"] }
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[lints]
+workspace = true

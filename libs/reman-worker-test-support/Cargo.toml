@@ -1,0 +1,21 @@
+[package]
+name = "reman-worker-test-support"
+description = "A worker binary started as reman starts it, for the tests of reman's workers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+reman-worker-manager.workspace = true
+duplex-core.workspace = true
+tempfile.workspace = true
+typecast-binary.workspace = true
+
+[lints]
+workspace = true

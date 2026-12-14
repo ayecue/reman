@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use reman_vcs_core::FileSpan;
+
 use crate::support::create_histories;
 
 #[test]
@@ -20,7 +22,9 @@ fn should_list_each_untracked_file_of_a_new_folder() {
 
         let checkout = fixture.open(fixture.root());
 
-        let files = checkout.diff_paths(&checkout.head().unwrap()).unwrap();
+        let files = checkout
+            .diff_paths(&checkout.head().unwrap().unwrap())
+            .unwrap();
 
         assert_eq!(
             files,
@@ -78,7 +82,7 @@ fn should_find_the_last_commit_changing_a_file() {
 
         let commit = fixture
             .open(fixture.root())
-            .last_commit_of(Path::new("kept.txt"))
+            .last_commit_of(Path::new("stable.txt"))
             .unwrap();
 
         assert_eq!(commit, Some(base), "{}", fixture.name());
@@ -121,7 +125,7 @@ fn should_resolve_a_revision_counted_back_from_head() {
 
         let revision = checkout.resolve("HEAD~1").unwrap();
 
-        assert_eq!(revision, base, "{}", fixture.name());
+        assert_eq!(revision, Some(base.clone()), "{}", fixture.name());
         assert!(
             checkout.is_ancestor(&base, "HEAD").unwrap(),
             "{}",
@@ -144,6 +148,77 @@ fn should_list_the_uncommitted_files() {
             [PathBuf::from("added.txt"), PathBuf::from("changed.txt")],
             "{}",
             fixture.name()
+        );
+    }
+}
+
+#[test]
+fn should_name_no_commit_for_an_unknown_revision() {
+    for (fixture, _) in create_histories() {
+        let checkout = fixture.open(fixture.root());
+
+        assert_eq!(
+            checkout.resolve("no-such-branch").unwrap(),
+            None,
+            "{}",
+            fixture.name()
+        );
+        assert_eq!(
+            checkout.tag_commit("v9").unwrap(),
+            None,
+            "{}",
+            fixture.name()
+        );
+    }
+}
+
+#[test]
+fn should_read_a_file_history_in_spans_of_one_text() {
+    for (fixture, base) in create_histories() {
+        let first = fixture.open(fixture.root()).head().unwrap().unwrap();
+
+        fixture.write_file("other.txt", "other\n").commit();
+
+        let checkout = fixture.open(fixture.root());
+        let head = checkout.head().unwrap().unwrap();
+        let spans = checkout
+            .file_history("HEAD", Path::new("changed.txt"))
+            .unwrap();
+
+        assert_eq!(
+            spans,
+            [
+                FileSpan {
+                    newest: head,
+                    oldest: first,
+                    text: Some("second\n".to_owned()),
+                },
+                FileSpan {
+                    newest: base.clone(),
+                    oldest: base,
+                    text: Some("first\n".to_owned()),
+                },
+            ],
+            "{}",
+            fixture.name()
+        );
+    }
+}
+
+#[test]
+fn should_read_the_commit_a_tag_names() {
+    for (fixture, base) in create_histories() {
+        fixture.tag("v1");
+
+        assert_eq!(
+            fixture.open(fixture.root()).tag_commit("v1").unwrap(),
+            fixture.open(fixture.root()).head().unwrap(),
+            "{}",
+            fixture.name()
+        );
+        assert_ne!(
+            Some(base),
+            fixture.open(fixture.root()).tag_commit("v1").unwrap()
         );
     }
 }

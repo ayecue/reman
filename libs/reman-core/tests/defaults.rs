@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
-use reman_core::release::{PublishOptions, Publisher, VariableTable};
+use reman_core::release::{PublishOptions, Publisher, VariableSet};
 use reman_core::tasks::Mode;
 use reman_host_core::MemoryHost;
 
-use crate::support::Fixture;
+use crate::support::RepositoryFixture;
 use crate::support::release::create_diamond;
 use crate::support::tasks::select_commands;
 
@@ -42,34 +42,32 @@ fn should_override_a_default_task_by_its_key() {
 
 #[test]
 fn should_name_the_registered_languages_for_an_unknown_one() {
-    let fixture = Fixture::new();
+    let fixture = RepositoryFixture::new();
 
     fixture.write_file("go/reman.toml", "[workspace]\nlanguage = \"go\"\n");
 
-    let error = format!("{:#}", fixture.reman().load(fixture.root()).err().unwrap());
+    let error = format!("{:#}", fixture.reman().load().err().unwrap());
 
     assert_eq!(
         error,
-        "go/reman.toml: unknown language `go`: rust, typescript, dotnet"
+        "go/reman.toml: unknown language `go`: rust, typescript, dotnet (a worker of [catalogs] in reman.toml serves each)"
     );
 }
 
 #[test]
-fn should_refuse_a_host_that_is_not_linked() {
-    let fixture = Fixture::new();
+fn should_refuse_a_host_no_worker_serves() {
+    let fixture = RepositoryFixture::new();
 
-    fixture.write_file("reman.toml", "[repository]\ngitlab = \"owner/name\"\n");
+    fixture.write_file(
+        "reman.toml",
+        "[repository]\nvcs = \"memory\"\nhost = \"gitlab\"\n",
+    );
 
-    let error = fixture
-        .reman()
-        .load(fixture.root())
-        .err()
-        .unwrap()
-        .to_string();
+    let error = fixture.reman().load().err().unwrap().to_string();
 
     assert_eq!(
         error,
-        "[repository]: unknown key `gitlab` (linked hosts: memory)"
+        "[repository] host: no worker serves the host `gitlab` (served: memory)"
     );
 }
 
@@ -77,20 +75,16 @@ fn should_refuse_a_host_that_is_not_linked() {
 fn should_create_the_release_of_an_app_on_the_host() {
     let fixture = create_diamond();
     let host = fixture.host.clone();
-    let repository = fixture
-        .builder()
-        .host(host.clone())
-        .build()
-        .unwrap()
-        .load(fixture.root());
+    let repository = fixture.reman().load();
     let options = PublishOptions {
         dry_run: false,
         draft: false,
         offline: false,
-        variables: VariableTable::new(BTreeMap::from([(
+        variables: VariableSet::new(BTreeMap::from([(
             MemoryHost::TOKEN_VARIABLE.to_owned(),
             "token".to_owned(),
         )])),
+        packages: None,
     };
 
     let publications = Publisher::new(&repository.unwrap(), &options)
@@ -141,7 +135,7 @@ fn should_refuse_an_app_whose_tag_only_the_host_has() {
 fn should_create_the_missing_release_of_a_tag_at_head_when_publishing_again() {
     let fixture = create_diamond();
     let options = PublishOptions {
-        variables: VariableTable::new(BTreeMap::from([(
+        variables: VariableSet::new(BTreeMap::from([(
             MemoryHost::TOKEN_VARIABLE.to_owned(),
             "token".to_owned(),
         )])),
@@ -219,21 +213,20 @@ fn should_refuse_to_publish_without_the_credentials_of_the_host() {
 
     assert_eq!(
         error,
-        "publishing needs REMAN_MEMORY_TOKEN (memory), which the environment leaves unset"
+        "publishing needs REMAN_MEMORY_TOKEN (memory), but the environment does not set them"
     );
 }
 
 #[test]
-fn should_name_the_hosted_repository_of_the_remote_in_a_new_repository_file() {
-    let fixture = Fixture::new();
+fn should_name_the_host_that_recognizes_the_remote_in_a_new_repository_file() {
+    let fixture = RepositoryFixture::new();
 
     std::fs::remove_file(fixture.root().join("reman.toml")).unwrap();
     fixture.vcs.set_remote_url("memory://acme/tool");
 
     let outcome = reman_core::init::Initializer::run(
         &fixture.reman(),
-        fixture.root(),
-        &Fixture::create_init_options(&[], &[]),
+        &RepositoryFixture::create_init_options(&[], &[]),
     )
     .unwrap();
 
@@ -243,6 +236,6 @@ fn should_name_the_hosted_repository_of_the_remote_in_a_new_repository_file() {
             .read(std::path::Path::new("reman.toml"))
             .unwrap()
             .unwrap()
-            .starts_with("[repository]\nmemory = \"acme/tool\"\n")
+            .starts_with("[repository]\nvcs = \"memory\"\nhost = \"memory\"\n")
     );
 }

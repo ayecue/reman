@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -6,51 +8,31 @@ use clap::Parser;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use reman_core::check::{Check, Report};
-use reman_core::dependencies::{DependencyUpdate, DependencyVersionTable, LockUpdate};
+use reman_core::dependencies::{DependencyUpdate, DependencyVersionSet, LockUpdate};
 use reman_core::diff::Diff;
 use reman_core::init::{InitOptions, Initializer};
 use reman_core::release::plan::Plan;
-use reman_core::release::{Preparation, PublishOptions, Publisher, VariableTable};
+use reman_core::release::{Preparation, PublishOptions, Publisher, VariableSet};
 use reman_core::repository::Repository;
 use reman_core::show::{GraphFormat, GraphView, ProjectView};
 use reman_core::tasks::{self, Mode, RunOptions, Selection};
-use reman_core::{Reman, RemanBuilder};
-use reman_es_core::PathExt;
+use reman_core::{Reman, config};
+use reman_es_core::{Argument, PathExt};
+use reman_worker_manager::{
+    CatalogFolder, FileUrl, WorkerLock, WorkerManager, WorkerStore, WorkerUpdate,
+};
 
-#[cfg(feature = "workers")]
-use super::PluginsCommand;
-use super::{Cli, Command, DependenciesCommand, ReleaseCommand, TaskOptions};
+use super::{Cli, Command, DependenciesCommand, ReleaseCommand, TaskOptions, WorkersCommand};
 
 impl Cli {
-    pub fn builder() -> RemanBuilder {
-        let builder = Reman::builder();
-        #[cfg(feature = "rust")]
-        let builder = builder
-            .ecosystem(reman_es_rust::Rust)
-            .package_manager(reman_pm_cargo::Cargo);
-        #[cfg(feature = "typescript")]
-        let builder = builder
-            .ecosystem(reman_es_typescript::Typescript)
-            .package_manager(reman_pm_pnpm::Pnpm)
-            .package_manager(reman_pm_npm::Npm);
-        #[cfg(feature = "dotnet")]
-        let builder = builder
-            .ecosystem(reman_es_dotnet::Dotnet)
-            .package_manager(reman_pm_dotnet::DotnetCli);
-        #[cfg(feature = "git")]
-        let builder = builder.version_control(reman_vcs_git::Git);
-        #[cfg(feature = "github")]
-        let builder = builder.host(reman_host_github::GitHub);
-        #[cfg(feature = "workers")]
-        let builder = builder.plugin_loader(reman_worker_client::WorkerLoader::new());
+    /// The catalog of reman's own workers, for a root reman.toml without [catalogs].
+    const DEFAULT_CATALOG: (&str, &str) = (
+        "reman",
+        "https://github.com/ayecue/reman/releases/latest/download/reman-catalog.json",
+    );
 
-        builder
-    }
-
-    pub fn execute(builder: RemanBuilder) -> ExitCode {
-        let result = builder.build().and_then(|reman| Cli::parse().run(&reman));
-
-        match result {
+    pub fn execute() -> ExitCode {
+        match Cli::parse().run() {
             Ok(code) => code,
             Err(error) => {
                 eprintln!("error: {error:#}");
@@ -60,53 +42,225 @@ impl Cli {
         }
     }
 
-    fn run(self, reman: &Reman) -> Result<ExitCode> {
-        if let Command::Init {
-            kinds,
-            dev,
-            dry_run,
-        } = self.command
-        {
-            let options = InitOptions {
-                date: Self::utc_date(),
+    fn run(self) -> Result<ExitCode> {
+        match self.command {
+            Command::Workers(command) => command.run(&Self::find_worker_root(&self.root)?),
+            Command::Init {
                 kinds,
                 dev,
-            };
-            let root = Self::find_repository_root(reman, &self.root)?;
-            let outcome = Initializer::run(reman, &root, &options)?;
+                dry_run,
+            } => {
+                let root = Self::find_worker_root(&self.root)?;
+                let reman = Self::open(&root)?;
+                let options = InitOptions {
+                    date: Self::utc_date(),
+                    catalogs: WorkerLock::read(&root)?.catalogs,
+                    kinds,
+                    dev,
+                };
+                let outcome = Initializer::run(&reman, &options)?;
 
-            print!("{}", outcome.report);
-            outcome.edits.save(dry_run)?;
+                print!("{}", outcome.report);
+                outcome.edits.save(dry_run)?;
 
-            return Ok(ExitCode::SUCCESS);
+                Ok(ExitCode::SUCCESS)
+            }
+            command => {
+                let root = Repository::find_root(&self.root)?;
+
+                command.run(&Self::open(&root)?.load()?)
+            }
+        }
+    }
+
+    /// The workers of the repository at `root`, from its lock and the store.
+    fn open(root: &Path) -> Result<Reman> {
+        let lock = WorkerLock::read(root)?;
+
+        lock.check_catalogs(&Self::read_catalogs(root)?)?;
+
+        Reman::new(WorkerManager::open(
+            root,
+            &WorkerStore::find()?,
+            &lock,
+            std::env::vars_os().collect(),
+        )?)
+    }
+
+    /// The root reman.toml's [catalogs], or reman's own catalog.
+    fn read_catalogs(root: &Path) -> Result<BTreeMap<String, String>> {
+        let path = root.join(config::FILE_NAME);
+        let catalogs = if path.exists() {
+            config::File::read(&path)?.catalogs
+        } else {
+            BTreeMap::new()
+        };
+
+        if catalogs.is_empty() {
+            let (name, url) = Self::DEFAULT_CATALOG;
+
+            return Ok(BTreeMap::from([(name.to_owned(), url.to_owned())]));
         }
 
-        #[cfg(feature = "workers")]
-        if let Command::Plugins(command) = self.command {
-            return command.run(&Repository::find_root(&self.root)?);
+        Ok(catalogs)
+    }
+
+    /// The repository root, else the nearest folder with a `reman.lock`, else `start`.
+    fn find_worker_root(start: &Path) -> Result<PathBuf> {
+        if let Ok(root) = Repository::find_root(start) {
+            return Ok(root);
         }
 
-        self.command.run(&reman.find(&self.root)?)
+        let start = std::env::current_dir()?.join(start).normalize();
+
+        Ok(start
+            .ancestors()
+            .find(|folder| folder.join(WorkerLock::FILE_NAME).is_file())
+            .unwrap_or(&start)
+            .to_path_buf())
+    }
+
+    /// This process's environment without the token variables reman knows, for workers that aren't locked yet.
+    fn create_worker_environment() -> Vec<(OsString, OsString)> {
+        let token_variables = WorkerManager::KNOWN_TOKEN_VARIABLES
+            .map(str::to_owned)
+            .into_iter()
+            .collect();
+
+        WorkerManager::remove_tokens(std::env::vars_os().collect(), &token_variables)
     }
 
     fn utc_date() -> Date {
         jiff::Timestamp::now().to_zoned(TimeZone::UTC).date()
     }
+}
 
-    fn find_repository_root(reman: &Reman, start: &Path) -> Result<PathBuf> {
-        match reman.find(start) {
-            Ok(repository) => Ok(repository.root),
-            Err(_) => reman.open(start)?.workdir(),
+impl WorkersCommand {
+    fn run(self, root: &Path) -> Result<ExitCode> {
+        let store = WorkerStore::find()?;
+
+        match self {
+            WorkersCommand::Install => {
+                let lock = WorkerLock::read(root)?;
+
+                lock.check_catalogs(&Cli::read_catalogs(root)?)?;
+
+                for line in store.install(&lock, root, &Cli::create_worker_environment())? {
+                    println!("{line}");
+                }
+            }
+            WorkersCommand::Update {
+                names,
+                catalogs: catalog_overrides,
+            } => {
+                let catalogs = Cli::read_catalogs(root)?;
+                let mut fetch_urls = catalogs.clone();
+
+                for catalog_override in &catalog_overrides {
+                    let Some((name, url)) = catalog_override.split_once('=') else {
+                        bail!("`--catalog {catalog_override}` is not NAME=URL");
+                    };
+                    let Some(fetch_url) = fetch_urls.get_mut(name) else {
+                        bail!("`--catalog {catalog_override}`: [catalogs] has no catalog `{name}`");
+                    };
+
+                    *fetch_url = if url.contains("://") {
+                        url.to_owned()
+                    } else {
+                        FileUrl::from_path(Path::new(url))?
+                    };
+                }
+
+                let previous = WorkerLock::read_optional(root)?;
+                let update = WorkerUpdate::choose(
+                    &catalogs,
+                    &WorkerUpdate::fetch(&fetch_urls)?,
+                    &previous,
+                    &names,
+                )?;
+
+                for line in &update.report {
+                    println!("{line}");
+                }
+
+                if update.lock != previous {
+                    update.lock.write(root)?;
+                    println!("wrote {}", WorkerLock::FILE_NAME);
+                }
+            }
+            WorkersCommand::Catalog {
+                version,
+                url,
+                target,
+                output,
+                merges,
+                binaries,
+            } => {
+                let target = target.unwrap_or_else(WorkerStore::host_target);
+                let mut folder = CatalogFolder::open(&output)?;
+
+                for merge in &merges {
+                    for line in folder.merge(merge)? {
+                        println!("{line}");
+                    }
+                }
+
+                let url = match url {
+                    Some(url) => url,
+                    None => format!("{}/", FileUrl::from_path(&output)?),
+                };
+                let environment = Cli::create_worker_environment();
+
+                for binary in &binaries {
+                    println!(
+                        "{}",
+                        folder.add(binary, &version, &target, &url, &environment)?
+                    );
+                }
+            }
+            WorkersCommand::List => {
+                let lock = WorkerLock::read(root)?;
+                let worker_rows = store
+                    .list(&lock)
+                    .into_iter()
+                    .map(|status| {
+                        [
+                            status.name,
+                            status.version,
+                            status.kinds.join(", "),
+                            status.state.to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                let width = |column: usize| {
+                    worker_rows
+                        .iter()
+                        .map(|row| row[column].len())
+                        .max()
+                        .unwrap_or(0)
+                };
+                let (name_width, version_width, kinds_width) = (width(0), width(1), width(2));
+
+                println!("workers of {} for {}", root.display(), store.target());
+
+                for [name, version, kinds, state] in &worker_rows {
+                    println!(
+                        "{name:name_width$}  {version:version_width$}  {kinds:kinds_width$}  {state}"
+                    );
+                }
+            }
         }
+
+        Ok(ExitCode::SUCCESS)
     }
 }
 
 impl Command {
     fn run(self, repository: &Repository) -> Result<ExitCode> {
         match self {
-            Command::Init { .. } => unreachable!("`init` runs without a repository"),
-            #[cfg(feature = "workers")]
-            Command::Plugins(_) => unreachable!("`plugins` runs without loading the repository"),
+            Command::Init { .. } | Command::Workers(_) => {
+                unreachable!("`init` and `workers` run without a loaded repository")
+            }
             Command::Show { project } => {
                 let node = repository.resolve(&project)?;
 
@@ -185,20 +339,20 @@ impl Command {
                 draft,
                 offline,
                 env_file,
+                packages,
             }) => {
                 let variables = match &env_file {
-                    Some(path) => VariableTable::read(
-                        repository.open_checkout()?.as_ref(),
-                        &repository.root,
-                        path,
-                    )?,
-                    None => VariableTable::default(),
+                    Some(path) => {
+                        VariableSet::read(&repository.open_checkout()?, &repository.root, path)?
+                    }
+                    None => VariableSet::default(),
                 };
                 let options = PublishOptions {
                     dry_run,
                     draft,
                     offline,
                     variables,
+                    packages,
                 };
                 let publications =
                     Publisher::new(repository, &options)?.publish(&mut std::io::stderr())?;
@@ -214,19 +368,19 @@ impl Command {
             Command::Format(options) => {
                 options.run(repository, Mode::Fix, &[tasks::LINT.to_owned()])?
             }
-            Command::Test { suites, args } => {
+            Command::Test { suites, options } => {
                 let suites = if suites.is_empty() {
                     tasks::TESTS.map(str::to_owned).to_vec()
                 } else {
                     suites
                 };
 
-                args.run(repository, Mode::Run, &suites)?;
+                options.run(repository, Mode::Run, &suites)?;
             }
             Command::Generate(options) => {
                 options.run(repository, Mode::Run, &tasks::GENERATE.map(str::to_owned))?;
             }
-            Command::Run { suites, args } => args.run(repository, Mode::Run, &suites)?,
+            Command::Run { suites, options } => options.run(repository, Mode::Run, &suites)?,
             Command::Dependencies(command) => return Self::run_dependencies(repository, command),
         }
 
@@ -236,7 +390,7 @@ impl Command {
     fn run_dependencies(repository: &Repository, command: DependenciesCommand) -> Result<ExitCode> {
         match command {
             DependenciesCommand::Check => {
-                let versions = DependencyVersionTable::read(repository)?;
+                let versions = DependencyVersionSet::read(repository)?;
 
                 for drift in versions.drifts() {
                     println!(
@@ -260,24 +414,37 @@ impl Command {
             DependenciesCommand::Update { names, dry_run } => {
                 let root = repository.root.clone();
                 let mut execute = |update: &LockUpdate| -> Result<bool> {
-                    Ok(std::process::Command::new(&update.arguments[0])
-                        .args(&update.arguments[1..])
-                        .current_dir(root.join(&update.workspace))
+                    let command = &update.command;
+                    let arguments = command
+                        .arguments
+                        .iter()
+                        .map(|argument| match argument {
+                            Argument::Text(text) => Ok(text.as_str()),
+                            Argument::Variable(name) => {
+                                bail!("`{}` reads {name}, which an update can't", command.format())
+                            }
+                        })
+                        .collect::<Result<Vec<_>>>()?;
+
+                    Ok(std::process::Command::new(&command.program)
+                        .args(arguments)
+                        .envs(command.environment.iter().cloned())
+                        .current_dir(root.join(&command.folder))
                         .status()?
                         .success())
                 };
                 let mut report = |update: &LockUpdate| {
                     println!(
                         "{}: {}",
-                        update.workspace.to_slash(),
-                        update.arguments.join(" ")
+                        update.command.describe_folder(),
+                        update.command.format()
                     );
                 };
 
                 DependencyUpdate::new(repository, names)
                     .run(if dry_run { None } else { Some(&mut execute) }, &mut report)?;
 
-                let drifts = DependencyVersionTable::read(repository)?;
+                let drifts = DependencyVersionSet::read(repository)?;
 
                 if !dry_run && !drifts.drifts().is_empty() {
                     for drift in drifts.drifts() {
@@ -304,61 +471,6 @@ impl Command {
         for error in &report.errors {
             println!("error: {error}");
         }
-    }
-}
-
-#[cfg(feature = "workers")]
-impl PluginsCommand {
-    fn run(self, root: &Path) -> Result<ExitCode> {
-        use reman_worker_client::{PluginCache, PluginStore};
-
-        let plugins =
-            reman_core::config::File::read(&root.join(reman_core::config::FILE_NAME))?.plugins;
-        let store = PluginStore::new(PluginCache::find()?);
-
-        match self {
-            PluginsCommand::Install => {
-                for line in store.install(root, &plugins)? {
-                    println!("{line}");
-                }
-            }
-            PluginsCommand::Update { names, dry_run } => {
-                let (edits, report) = store.update(root, &plugins, &names)?;
-
-                for line in report {
-                    println!("{line}");
-                }
-
-                edits.save(dry_run)?;
-            }
-            PluginsCommand::List => {
-                let statuses = store.list(root, &plugins)?;
-                let rows = statuses
-                    .iter()
-                    .map(|status| {
-                        [
-                            status.name.clone(),
-                            status.version.clone().unwrap_or_else(|| "-".to_owned()),
-                            status.source.clone(),
-                            status.state.to_string(),
-                        ]
-                    })
-                    .collect::<Vec<_>>();
-                let width =
-                    |column: usize| rows.iter().map(|row| row[column].len()).max().unwrap_or(0);
-                let (name_width, version_width, source_width) = (width(0), width(1), width(2));
-
-                println!("{} plugins of {}", store.target(), root.display());
-
-                for [plugin, plugin_version, plugin_source, state] in &rows {
-                    println!(
-                        "{plugin:name_width$}  {plugin_version:version_width$}  {plugin_source:source_width$}  {state}"
-                    );
-                }
-            }
-        }
-
-        Ok(ExitCode::SUCCESS)
     }
 }
 

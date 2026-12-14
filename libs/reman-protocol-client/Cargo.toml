@@ -1,0 +1,21 @@
+[package]
+name = "reman-protocol-client"
+description = "reman's side of its five worker protocols: ecosystems, package managers, registries, version control and hosts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+include.workspace = true
+
+[lib]
+doctest = false
+[dependencies]
+reman-schema.workspace = true
+duplex-core.workspace = true
+typecast-binary.workspace = true
+typecast-core.workspace = true
+typedef-core.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,36 @@
+[package]
+name = "reman-dotnet"
+description = ".NET, dotnet CLI and NuGet worker for reman"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+include.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[[bin]]
+name = "reman-dotnet"
+path = "src/main.rs"
+
+[dependencies]
+reman-es-dotnet.workspace = true
+reman-pm-dotnet.workspace = true
+reman-worker = { workspace = true, features = ["ecosystem", "package-manager", "registry"] }
+
+[dev-dependencies]
+reman-protocol-client.workspace = true
+reman-schema.workspace = true
+reman-worker-test-support = { path = "../../libs/reman-worker-test-support" }
+reman-worker-manager.workspace = true
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[lints]
+workspace = true
