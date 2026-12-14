@@ -78,8 +78,9 @@ impl Instance {
 
                 if let (None, Some(script)) = (&table.run, &table.script) {
                     table.run = Some(
-                        Self::script_command(&workspace.task_defaults, script)
-                            .with_context(|| format!("{}: {key}", workspace.path.to_slash()))?,
+                        Self::script_command(&workspace.task_defaults, script).with_context(
+                            || format!("{}: {key}", workspace.path.describe_folder()),
+                        )?,
                     );
                 }
 

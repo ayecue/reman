@@ -1,4 +1,4 @@
-# 1.0 (open)
+# 1.0
 
 + core core
 + protocol protocol
@@ -18,3 +18,8 @@
 + struct LockFileChanges
 + struct LockFilePackages
 + union Failure
+
+# 1.1 (open)
+
++ field provider.CreatePublishPlan.uses_token
++ field provider.CreatePublishPlan.uses_identity

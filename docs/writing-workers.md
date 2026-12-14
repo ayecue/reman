@@ -57,7 +57,7 @@ impl Ecosystem for Plain {
 }
 
 impl PackageDiscovery for Plain {
-    fn find_workspaces(&self, _tree: &FileTree<'_>, _files: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    fn find_workspaces(&self, _tree: &FileTree<'_>, _repository_files: &[PathBuf]) -> Result<Vec<PathBuf>> {
         Ok(Vec::new())
     }
 
@@ -147,7 +147,31 @@ In this repository, `reman-test-support` (not published) creates repositories in
 and a host in memory and runs reman's workers in the test's process (`RepositoryFixture::with_workers(vec![("plain",
 Worker::new().ecosystem(Plain))])`), with helpers to load, check and prepare releases. A worker in a test's process
 serves with `serve_stream` and `PanicPolicy::Continue`, since the default policy's exit would end the test.
-`reman-worker-test-support` (not published) has `TestWorker`, a worker binary started as reman starts it, for a test of
-the program itself; each official worker in `apps/` has such a test, and depends on nothing that adds features to its
-build. A worker in another repository tests its traits directly, and its program through `reman workers catalog` and a
-run of `reman` on a temporary repository.
+`reman-worker-test-support`, published for workers in other repositories too, tests a worker's program:
+`TestWorker::start(name, binary)` starts the binary as reman does, in a temporary folder as the repository root
+(`start_in` takes a folder the test prepares); `list_protocols` and `list_names` show what it describes, and `call` and
+`collect` send it a message of `reman-protocol-client` and return its response or the items of a stream. Each official
+worker in `apps/` has such a test, and depends on nothing that adds features to its build. A worker's traits are tested
+directly, without a process.
+
+```rust
+use reman_protocol_client::ecosystem_client::{self, CheckOptions};
+use reman_schema::reman::Options;
+use reman_worker_test_support::TestWorker;
+
+#[test]
+fn should_serve_plain() {
+    let worker = TestWorker::start("plain", env!("CARGO_BIN_EXE_plain")).unwrap();
+
+    assert_eq!(worker.list_protocols(), ["reman-ecosystem 1.0"]);
+
+    let response = worker
+        .call::<ecosystem_client::Reman, _, _>(CheckOptions {
+            ecosystem: "plain".into(),
+            options: Options { text: String::new() },
+        })
+        .unwrap();
+
+    assert_eq!(response.problem, None);
+}
+```

@@ -8,7 +8,13 @@ use super::{Kind, ProjectDefaultTable, ProjectTable};
 #[derive(Clone, Debug)]
 pub struct Setting<T> {
     pub value: T,
-    pub origin: PathBuf,
+    pub origin: SettingOrigin,
+}
+
+#[derive(Clone, Debug)]
+pub enum SettingOrigin {
+    Default,
+    File(PathBuf),
 }
 
 #[derive(Clone, Debug)]
@@ -21,6 +27,7 @@ pub struct ProjectSettings {
     pub changelog: Setting<String>,
     pub skip: Setting<Vec<String>>,
     pub assets: Vec<String>,
+    pub prebuilt: bool,
     pub origin: PathBuf,
 }
 
@@ -37,11 +44,11 @@ impl ProjectDefaults {
         ProjectDefaults {
             changelog: Setting {
                 value: Self::CHANGELOG.to_owned(),
-                origin: PathBuf::from("(reman)"),
+                origin: SettingOrigin::Default,
             },
             skip: Setting {
                 value: Vec::new(),
-                origin: PathBuf::from("(reman)"),
+                origin: SettingOrigin::Default,
             },
         }
     }
@@ -55,14 +62,14 @@ impl ProjectDefaults {
             changelog: match &defaults.changelog {
                 Some(value) => Setting {
                     value: value.clone(),
-                    origin: origin.to_owned(),
+                    origin: SettingOrigin::File(origin.to_owned()),
                 },
                 None => self.changelog.clone(),
             },
             skip: match &defaults.skip {
                 Some(value) => Setting {
                     value: value.clone(),
-                    origin: origin.to_owned(),
+                    origin: SettingOrigin::File(origin.to_owned()),
                 },
                 None => self.skip.clone(),
             },
@@ -112,7 +119,17 @@ impl ProjectDefaults {
             changelog: defaults.changelog,
             skip: defaults.skip,
             assets: project.assets.clone(),
+            prebuilt: project.prebuilt,
             origin: origin.to_owned(),
         })
+    }
+}
+
+impl std::fmt::Display for SettingOrigin {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SettingOrigin::Default => formatter.write_str("reman's default"),
+            SettingOrigin::File(path) => formatter.write_str(&path.to_slash()),
+        }
     }
 }

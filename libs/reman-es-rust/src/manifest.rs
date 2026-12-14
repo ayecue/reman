@@ -12,7 +12,7 @@ const DEPENDENCY_TABLES: [(&str, Scope); 3] = [
 
 pub struct CargoManifest {
     pub folder: PathBuf,
-    table: Table,
+    document: Table,
 }
 
 impl CargoManifest {
@@ -22,20 +22,21 @@ impl CargoManifest {
         let path = root.join(folder).join(Self::FILE_NAME);
         let text = std::fs::read_to_string(&path)
             .with_context(|| format!("reading {}", path.display()))?;
-        let table = toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+        let document =
+            toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
 
         Ok(CargoManifest {
             folder: folder.to_owned(),
-            table,
+            document,
         })
     }
 
     pub fn workspace(&self) -> Option<&Table> {
-        self.table.get("workspace").and_then(Value::as_table)
+        self.document.get("workspace").and_then(Value::as_table)
     }
 
     fn package(&self) -> Option<&Table> {
-        self.table.get("package").and_then(Value::as_table)
+        self.document.get("package").and_then(Value::as_table)
     }
 
     pub fn name(&self) -> Result<Option<&str>> {
@@ -60,6 +61,11 @@ impl CargoManifest {
         }
     }
 
+    pub fn names_workspace(&self) -> bool {
+        self.package()
+            .is_some_and(|package| package.contains_key("workspace"))
+    }
+
     pub fn inherits_version(&self) -> bool {
         self.package()
             .and_then(|package| package.get("version"))
@@ -76,11 +82,11 @@ impl CargoManifest {
     }
 
     pub fn has_binary(&self, root: &Path) -> bool {
-        self.table.contains_key("bin") || root.join(&self.folder).join("src/main.rs").exists()
+        self.document.contains_key("bin") || root.join(&self.folder).join("src/main.rs").exists()
     }
 
     pub fn has_library(&self, root: &Path) -> bool {
-        self.table.contains_key("lib") || root.join(&self.folder).join("src/lib.rs").exists()
+        self.document.contains_key("lib") || root.join(&self.folder).join("src/lib.rs").exists()
     }
 
     pub fn dependencies(
@@ -89,7 +95,7 @@ impl CargoManifest {
         workspace_dependencies: &Table,
     ) -> Vec<Dependency> {
         let targets = self
-            .table
+            .document
             .get("target")
             .and_then(Value::as_table)
             .into_iter()
@@ -97,25 +103,26 @@ impl CargoManifest {
             .filter_map(Value::as_table);
         let mut dependencies = Vec::new();
 
-        for table in std::iter::once(&self.table).chain(targets) {
+        for declarations in std::iter::once(&self.document).chain(targets) {
             for (key, scope) in DEPENDENCY_TABLES {
-                for (name, entry) in table
+                for (dependency_name, dependency) in declarations
                     .get(key)
                     .and_then(Value::as_table)
                     .into_iter()
                     .flatten()
                 {
-                    let path = match entry {
-                        Value::Table(entry)
-                            if entry.get("workspace").and_then(Value::as_bool) == Some(true) =>
+                    let path = match dependency {
+                        Value::Table(dependency)
+                            if dependency.get("workspace").and_then(Value::as_bool)
+                                == Some(true) =>
                         {
                             workspace_dependencies
-                                .get(name)
+                                .get(dependency_name)
                                 .and_then(|dependency| dependency.get("path"))
                                 .and_then(Value::as_str)
                                 .map(|path| workspace_folder.join(path))
                         }
-                        Value::Table(entry) => entry
+                        Value::Table(dependency) => dependency
                             .get("path")
                             .and_then(Value::as_str)
                             .map(|path| self.folder.join(path)),

@@ -4,13 +4,13 @@ use reman_worker_test_support::TestWorker;
 
 #[test]
 fn should_serve_rust_cargo_and_crates_io() {
-    let worker = TestWorker::start("reman-rust", env!("CARGO_BIN_EXE_reman-rust"));
+    let worker = TestWorker::start("reman-rust", env!("CARGO_BIN_EXE_reman-rust")).unwrap();
 
     assert_eq!(
         worker.list_protocols(),
         [
             "reman-ecosystem 1.0",
-            "reman-package-manager 1.0",
+            "reman-package-manager 1.1",
             "reman-registry 1.0"
         ]
     );
@@ -31,7 +31,7 @@ fn should_serve_rust_cargo_and_crates_io() {
 
 #[test]
 fn should_read_the_packages_of_a_cargo_workspace() {
-    let worker = TestWorker::start("reman-rust", env!("CARGO_BIN_EXE_reman-rust"));
+    let worker = TestWorker::start("reman-rust", env!("CARGO_BIN_EXE_reman-rust")).unwrap();
     let write = |path: &str, text: &str| {
         let path = worker.root().join(path);
 
@@ -49,11 +49,13 @@ fn should_read_the_packages_of_a_cargo_workspace() {
     );
     write("rs/core/src/lib.rs", "");
 
-    let workspaces = worker.collect::<package_manager_client::Reman, _, _>(ReadPackages {
-        package_manager: "cargo".into(),
-        build_folders: vec!["target".to_owned()].into(),
-        workspaces: vec!["rs".to_owned()].into(),
-    });
+    let workspaces = worker
+        .collect::<package_manager_client::Reman, _, _>(ReadPackages {
+            package_manager: "cargo".into(),
+            build_folders: vec!["target".to_owned()].into(),
+            workspaces: vec!["rs".to_owned()].into(),
+        })
+        .unwrap();
     let package = &workspaces[0].workspace.packages[0];
 
     assert_eq!(

@@ -4,7 +4,7 @@ use reman_worker_test_support::TestWorker;
 
 #[test]
 fn should_serve_github_with_its_token_origins() {
-    let worker = TestWorker::start("reman-github", env!("CARGO_BIN_EXE_reman-github"));
+    let worker = TestWorker::start("reman-github", env!("CARGO_BIN_EXE_reman-github")).unwrap();
     let description = worker.describe();
 
     assert_eq!(worker.list_protocols(), ["reman-host 1.0"]);
@@ -22,16 +22,13 @@ fn should_serve_github_with_its_token_origins() {
 
 #[test]
 fn should_find_the_repository_of_a_remote() {
-    let worker = TestWorker::start("reman-github", env!("CARGO_BIN_EXE_reman-github"));
+    let worker = TestWorker::start("reman-github", env!("CARGO_BIN_EXE_reman-github")).unwrap();
 
     let response = worker
-        .connection
         .call::<host_client::Reman, _, _>(FindRepository {
             host: "github".into(),
             remote_url: "git@github.com:ayecue/reman.git".into(),
         })
-        .unwrap()
-        .ok()
         .unwrap();
 
     assert_eq!(response.repository.as_deref(), Some("ayecue/reman"));

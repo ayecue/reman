@@ -73,7 +73,7 @@ impl ScriptRepository {
         }
     }
 
-    /// A real publication with both tokens, and its log.
+    /// Adds registry and host tokens and returns the publication log.
     pub fn publish(&self, options: PublishOptions) -> anyhow::Result<String> {
         let mut log = Vec::new();
         let options = PublishOptions {
@@ -82,6 +82,25 @@ impl ScriptRepository {
                 (MemoryHost::TOKEN_VARIABLE.to_owned(), "token".to_owned()),
             ])),
             ..options
+        };
+
+        Publisher::new(&self.fixture.repository(), &options)?.publish(&mut log)?;
+
+        Ok(String::from_utf8(log).unwrap())
+    }
+
+    /// Adds the host token and returns the publication log.
+    pub fn publish_with(&self, variables: &[(&str, &str)]) -> anyhow::Result<String> {
+        let mut log = Vec::new();
+        let options = PublishOptions {
+            variables: VariableSet::new(
+                variables
+                    .iter()
+                    .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                    .chain([(MemoryHost::TOKEN_VARIABLE.to_owned(), "token".to_owned())])
+                    .collect(),
+            ),
+            ..PublishOptions::default()
         };
 
         Publisher::new(&self.fixture.repository(), &options)?.publish(&mut log)?;

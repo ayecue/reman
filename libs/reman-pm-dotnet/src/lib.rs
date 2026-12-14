@@ -1,7 +1,7 @@
 mod publication;
 mod registry;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -48,24 +48,37 @@ impl PackageManager for DotnetCli {
 }
 
 impl PackageDiscovery for DotnetCli {
-    fn find_workspaces(&self, _tree: &FileTree<'_>, files: &[PathBuf]) -> Result<Vec<PathBuf>> {
-        let projects = files
+    fn find_workspaces(
+        &self,
+        _tree: &FileTree<'_>,
+        repository_files: &[PathBuf],
+    ) -> Result<Vec<PathBuf>> {
+        let projects = repository_files
             .iter()
             .filter(|file| MsBuildFile::is_project(file))
             .collect::<Vec<_>>();
+        let parent = |file: &PathBuf| file.parent().unwrap_or(Path::new("")).to_path_buf();
+        // `dotnet` builds a lone project as a workspace.
+        let candidates = repository_files
+            .iter()
+            .filter(|file| {
+                file.extension()
+                    .is_some_and(|extension| extension == "slnx" || extension == "sln")
+                    || (file
+                        .file_name()
+                        .is_some_and(|name| name == MsBuildFile::DIRECTORY_PROPS)
+                        && projects.iter().any(|project| {
+                            project.starts_with(parent(file))
+                                && project.components().count() > file.components().count()
+                        }))
+            })
+            .chain(projects.iter().copied())
+            .map(parent)
+            .collect::<BTreeSet<_>>();
         let mut workspaces: Vec<PathBuf> = Vec::new();
 
-        for props in files.iter().filter(|file| {
-            file.file_name()
-                .is_some_and(|name| name == MsBuildFile::DIRECTORY_PROPS)
-        }) {
-            let folder = props.parent().unwrap_or(Path::new("")).to_path_buf();
-            let has_packages = projects.iter().any(|project| {
-                project.starts_with(&folder)
-                    && project.components().count() > folder.components().count() + 1
-            });
-
-            if has_packages && !workspaces.iter().any(|other| folder.starts_with(other)) {
+        for folder in candidates {
+            if !workspaces.iter().any(|other| folder.starts_with(other)) {
                 workspaces.push(folder);
             }
         }
@@ -95,14 +108,12 @@ impl PackageDiscovery for DotnetCli {
                 continue;
             };
 
-            if let (Some(first), true) =
-                (inside.components().next(), inside.components().count() > 1)
-            {
-                folders
-                    .entry(workspace.join(first))
-                    .or_default()
-                    .push(project);
-            }
+            let folder = match (inside.components().next(), inside.components().count() > 1) {
+                (Some(first), true) => workspace.join(first),
+                _ => workspace.to_path_buf(),
+            };
+
+            folders.entry(folder).or_default().push(project);
         }
 
         folders

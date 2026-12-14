@@ -2,19 +2,26 @@ use std::path::PathBuf;
 
 use anyhow::{Result, bail};
 use reman_es_core::{Command, Package};
-use reman_pm_core::{PublishPlan, PublishRequest, PublishStep};
+use reman_pm_core::{PublishAuthentication, PublishPlan, PublishRequest, PublishStep};
 
 use super::registry::NpmRegistry;
 
 pub struct NpmPublication<'a> {
     /// `npm` or `pnpm`.
     pub pack_program: &'a str,
-    /// Whether npm trusted publishing is available.
-    pub has_identity: bool,
 }
 
 impl NpmPublication<'_> {
     const CONFIGURATION: &str = ".npmrc";
+
+    fn read_environment_authentication() -> PublishAuthentication {
+        let uses_identity = std::env::var_os(NpmRegistry::IDENTITY_VARIABLE).is_some();
+
+        PublishAuthentication {
+            uses_token: !uses_identity,
+            uses_identity,
+        }
+    }
 
     /// `@scope/name` 1.0.0 packs to `scope-name-1.0.0.tgz`.
     pub fn name_file(package: &Package) -> Option<String> {
@@ -32,6 +39,9 @@ impl NpmPublication<'_> {
             );
         }
 
+        let authentication = request
+            .authentication
+            .unwrap_or_else(Self::read_environment_authentication);
         let configuration = request.output.join(Self::CONFIGURATION);
         let mut steps = Vec::new();
 
@@ -57,13 +67,19 @@ impl NpmPublication<'_> {
                 .argument("publish")
                 .argument(tarball.to_string_lossy());
 
-            publish_command = if self.has_identity {
-                publish_command.argument("--provenance")
-            } else {
-                publish_command
+            if authentication.uses_token {
+                publish_command = publish_command
                     .argument("--userconfig")
-                    .argument(configuration.to_string_lossy())
-            };
+                    .argument(configuration.to_string_lossy());
+            }
+
+            // Without an identity, `publishConfig.provenance` would make npm fail.
+            publish_command = publish_command.argument(if authentication.uses_identity {
+                "--provenance"
+            } else {
+                "--provenance=false"
+            });
+
             commands.push(publish_command);
             steps.push(PublishStep {
                 packages: vec![package.name.clone()],
@@ -71,13 +87,13 @@ impl NpmPublication<'_> {
             });
         }
 
-        let files = if self.has_identity {
-            Vec::new()
-        } else {
+        let files = if authentication.uses_token {
             vec![(
                 configuration,
                 NpmRegistry::NPMJS.create_token_configuration(),
             )]
+        } else {
+            Vec::new()
         };
 
         Ok(PublishPlan {

@@ -85,6 +85,7 @@ fn should_create_the_release_of_an_app_on_the_host() {
             "token".to_owned(),
         )])),
         packages: None,
+        selection: None,
     };
 
     let publications = Publisher::new(&repository.unwrap(), &options)

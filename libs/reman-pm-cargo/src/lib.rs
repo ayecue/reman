@@ -94,24 +94,21 @@ impl PackageManager for Cargo {
 }
 
 impl PackageDiscovery for Cargo {
-    fn find_workspaces(&self, tree: &FileTree<'_>, files: &[PathBuf]) -> Result<Vec<PathBuf>> {
-        let mut workspaces = Vec::new();
+    fn find_workspaces(
+        &self,
+        tree: &FileTree<'_>,
+        repository_files: &[PathBuf],
+    ) -> Result<Vec<PathBuf>> {
+        let manifests = repository_files
+            .iter()
+            .filter(|file| {
+                file.file_name()
+                    .is_some_and(|name| name == CargoManifest::FILE_NAME)
+            })
+            .cloned()
+            .collect::<Vec<_>>();
 
-        for file in files.iter().filter(|file| {
-            file.file_name()
-                .is_some_and(|name| name == CargoManifest::FILE_NAME)
-        }) {
-            let folder = file.parent().unwrap_or(Path::new("")).to_path_buf();
-
-            if CargoManifest::read(tree.root(), &folder)?
-                .workspace()
-                .is_some()
-            {
-                workspaces.push(folder);
-            }
-        }
-
-        Ok(workspaces)
+        CargoWorkspace::find_folders(tree.root(), &manifests)
     }
 
     fn packages(&self, tree: &FileTree<'_>, workspace: &Path) -> Result<Vec<Package>> {

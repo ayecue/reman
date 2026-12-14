@@ -86,10 +86,6 @@ impl Repository {
             bail!("the root reman.toml has no [repository]");
         };
 
-        if root_file.project.is_some() {
-            bail!("the root reman.toml declares no [project]");
-        }
-
         Self::check_workers(reman, &settings)?;
 
         let mut languages = IndexMap::new();
@@ -181,9 +177,9 @@ impl Repository {
                 if let Some(other) = by_path.get(&package.path) {
                     bail!(
                         "{} is a package of both {} and {}",
-                        package.path.to_slash(),
-                        workspaces[nodes[*other].workspace].path.to_slash(),
-                        workspace.path.to_slash()
+                        package.path.describe_folder(),
+                        workspaces[nodes[*other].workspace].path.describe_folder(),
+                        workspace.path.describe_folder()
                     );
                 }
 
@@ -195,6 +191,18 @@ impl Repository {
                                 .resolve_project_settings(file.project.as_ref().unwrap(), path)?,
                         ),
                         file.tasks.clone(),
+                    ),
+                    None if package.path.as_os_str().is_empty() => (
+                        root_file
+                            .project
+                            .as_ref()
+                            .map(|project| {
+                                workspace
+                                    .defaults
+                                    .resolve_project_settings(project, Path::new(config::FILE_NAME))
+                            })
+                            .transpose()?,
+                        IndexMap::new(),
                     ),
                     _ => (None, IndexMap::new()),
                 };
@@ -222,17 +230,20 @@ impl Repository {
 
         Self::assign_version_groups(&mut nodes, &root_file.version_groups)?;
 
+        let root_path = PathBuf::from(config::FILE_NAME);
         let problems = files
             .iter()
-            .filter(|(folder, (_, file))| file.project.is_some() && !by_path.contains_key(*folder))
-            .map(|(folder, (path, _))| {
+            .map(|(folder, (path, file))| (folder, path, file.project.is_some()))
+            .chain([(&PathBuf::new(), &root_path, root_file.project.is_some())])
+            .filter(|(folder, _, has_project)| *has_project && !by_path.contains_key(*folder))
+            .map(|(folder, path, _)| {
                 Problem::create_error(match Workspace::find_closest(&workspaces, folder) {
                     None => format!("{}: a [project] outside every [workspace]", path.to_slash()),
                     Some(workspace) => format!(
                         "{}: no package of the {} workspace {} lives here",
                         path.to_slash(),
                         workspaces[workspace].language,
-                        workspaces[workspace].path.to_slash()
+                        workspaces[workspace].path.describe_folder()
                     ),
                 })
             })
@@ -580,7 +591,7 @@ impl Repository {
                 }
                 None => bail!(
                     "{}: {} needs a package manager",
-                    workspace.path.to_slash(),
+                    workspace.path.describe_folder(),
                     workspace.language
                 ),
             };

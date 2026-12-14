@@ -2,9 +2,9 @@
 
 reman releases itself. Its crates inherit `[workspace.package] version`, so they form one version group and always
 share a version. `[languages.rust] publish = true` in the root [`reman.toml`](../reman.toml) makes `release publish`
-upload the 12 published ones to crates.io: `reman-cli`, `reman-core`, `reman-es-core`, `reman-host-core`, `reman-http`,
-`reman-pm-core`, `reman-schema`, `reman-protocol-client`, `reman-protocol-provider`, `reman-vcs-core`, `reman-worker`
-and `reman-worker-manager`, what
+upload the 13 published ones to crates.io: `reman-cli`, `reman-core`, `reman-es-core`, `reman-host-core`, `reman-http`,
+`reman-pm-core`, `reman-schema`, `reman-protocol-client`, `reman-protocol-provider`, `reman-vcs-core`, `reman-worker`,
+`reman-worker-manager` and `reman-worker-test-support`, what
 `cargo install reman-cli` and third-party workers need. The five workers ship as release binaries, and they, the
 implementations they compose and the test crates are `publish = false`. `reman-cli`, the one released app, gets the tag
 `v<version>` and a GitHub release with these assets:
@@ -75,7 +75,9 @@ remain absent.
 
 A core that changes a protocol can't talk to released workers, so reman's own repository always runs the workers
 built from the commit it is at, also after 1.0.0. `scripts/install-workers.sh` builds the five workers, lists them in a
-catalog of `file://` URLs in `target/workers`, and runs `reman workers update --catalog reman=…` and
+catalog of `file://` URLs in `target/workers` under the version `<version>+dev.<commit>`, so that they never replace a
+released worker in the store that other repositories share (installing one removes the development builds of earlier
+commits), and runs `reman workers update --catalog reman=…` and
 `reman workers install`. The `reman.lock` it writes names local paths, so Git ignores it in this repository; every
 other repository commits its lock. Run the script after a checkout and after changing a worker; CI's jobs and the
 release workflow run it before `cargo reman`.
@@ -111,8 +113,8 @@ commit outside the history of HEAD stops the run.
 ## New crates
 
 crates.io's trusted publishing only serves crates that exist, so a release that adds crates publishes with a token
-once. For 1.0.0 these are `reman-schema`, `reman-protocol-client`, `reman-protocol-provider`, `reman-http` and
-`reman-worker-manager`.
+once. For 1.0.0 these were `reman-schema`, `reman-protocol-client`, `reman-protocol-provider`, `reman-http` and
+`reman-worker-manager`; for 1.1.0 it is `reman-worker-test-support`.
 
 1. Create a crates.io API token with the scope `publish-new` and `publish-update`, and store it as the secret
    `CARGO_REGISTRY_TOKEN` of the environment `release` (Settings, Environments, `release`).

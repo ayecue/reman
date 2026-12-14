@@ -1,5 +1,26 @@
 # reman-es-typescript
 
+## 1.1.0 · 2026-12-14
+
+### Patch changes
+
+- reman-cli, reman-dotnet, reman-rust, reman-typescript, reman-core, reman-es-dotnet, reman-es-rust, reman-pm-cargo, reman-pm-dotnet, reman-pm-npm, reman-pm-pnpm: `reman init` finds a repository whose single package is at its root: a crate without a Cargo workspace, an npm or pnpm
+  package without workspaces, or a lone .NET project. The root `reman.toml` may now declare that package's `[project]`.
+  Running `init` again adds only missing settings, such as workspaces or `[repository]`, to an existing `reman.toml`.
+  Without `reman.lock`, `init` first locks and installs the workers.
+- reman-cli, reman-typescript, reman-core, reman-pm-core, reman-pm-npm, reman-pm-pnpm, reman-protocol-client, reman-protocol-provider, reman-worker: An npm token now takes precedence over the CI's identity, so a package that npm's trusted publishing can't create yet
+  can be published from CI with a token. With both set, the token uploads the package and the identity adds its
+  provenance. An empty token or identity variable counts as unset everywhere. Without an identity, npm publishes with
+  provenance off, so a package's `publishConfig.provenance` no longer stops a publish from a local machine. reman 1.0 with
+  the new npm worker publishes as it did before.
+- reman-cli, reman-core, reman-test-support: `reman release publish --registry <name>` (repeatable) uploads only to those registries, and `--host` creates the tags,
+  releases and assets on the host, so a workflow can publish each registry with its own short-lived token. A project with
+  `prebuilt = true` uploads only from its file in `--packages` and is never packed from its sources.
+- reman-cli, reman-core, reman-es-core, reman-worker, reman-worker-manager, reman-worker-test-support: `reman workers install` replaces an installed worker binary that differs from `reman.lock` and says so, and installing a
+  development build of a worker removes its other development builds. The new `reman-worker-test-support` crate supports
+  testing worker programs in other repositories. Messages name the root folder `.`, and `reman show` marks an unset
+  setting as reman's default.
+
 ## 1.0.0 · 2026-12-14
 
 ### Major changes

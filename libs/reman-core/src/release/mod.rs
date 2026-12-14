@@ -13,7 +13,7 @@ use indexmap::IndexMap;
 use jiff::civil::Date;
 use lock::HistoryLockCommand;
 use plan::{Plan, Release};
-pub use publish::{Publication, PublishOptions, Publisher};
+pub use publish::{Publication, PublishOptions, PublishSelection, Publisher};
 use reman_es_core::{PathExt, VersionChange, VersionSource};
 pub use variables::VariableSet;
 

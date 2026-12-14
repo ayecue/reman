@@ -31,15 +31,14 @@ pub struct RegistryPackage {
     pub version: semver::Version,
 }
 
-/// Registry packages to update in a lock file, and how many levels of their dependents to update with them.
+/// `depth` is the number of dependent levels to update.
 pub struct LockUpdateRequest {
     pub lock: PathBuf,
     pub packages: Vec<(String, String)>,
     pub depth: usize,
 }
 
-/// What reman removes before the first upload of a real run, the files it writes before the commands, and the
-/// commands of each step.
+/// `removals` run before the first real upload; `files` are written before `steps`.
 #[derive(Debug, Default)]
 pub struct PublishPlan {
     pub removals: Vec<PathBuf>,
@@ -316,6 +315,8 @@ impl PackageManager {
         workspace: &Path,
         packages: &[(&Package, Option<PathBuf>)],
         output: &Path,
+        uses_token: bool,
+        uses_identity: bool,
     ) -> Result<PublishPlan> {
         let response =
             self.worker
@@ -334,6 +335,8 @@ impl PackageManager {
                         .collect::<Vec<_>>()
                         .into(),
                     output: output.to_string_lossy().into_owned().into(),
+                    uses_token,
+                    uses_identity,
                 })?;
 
         Ok(PublishPlan {

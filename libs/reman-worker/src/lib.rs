@@ -171,13 +171,13 @@ impl Worker {
             EcosystemService::new(self.ecosystems)?,
         );
         #[cfg(feature = "package-manager")]
-        let (package_manager, package_managers) = (
-            Channel::<package_manager_provider::Worker, _>::new(
-                &transport,
-                ChannelOptions::default(),
-            ),
-            PackageManagerService::new(self.package_managers)?,
+        let package_manager = Channel::<package_manager_provider::Worker, _>::new(
+            &transport,
+            ChannelOptions::default(),
         );
+        #[cfg(feature = "package-manager")]
+        let package_managers =
+            PackageManagerService::new(self.package_managers, package_manager.clone())?;
         #[cfg(feature = "registry")]
         let registry =
             Channel::<registry_provider::Worker, _>::new(&transport, ChannelOptions::default());

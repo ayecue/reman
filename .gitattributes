@@ -1,3 +1,4 @@
 * text=auto eol=lf
 **/.history/*.data binary diff=typeport-history
-libs/reman-protocol/src/generated/*.rs linguist-generated
+libs/*/src/generated/*.rs linguist-generated
+apps/reman-typescript/tests/support/generated/*.rs linguist-generated

@@ -58,6 +58,31 @@ impl GitFixture {
         fixture
     }
 
+    /// A crate at the root of a new repository, whose reman.toml names only the catalog, without reman.lock.
+    pub fn create_single_crate() -> Self {
+        let fixture = GitFixture {
+            dir: tempfile::tempdir().unwrap(),
+        };
+
+        fixture.git(&["init", "--quiet", "--initial-branch=main"]);
+        fixture
+            .write_file(
+                "reman.toml",
+                &format!(
+                    "# The workers' catalog.\n[catalogs]\nreman = \"{}\"\n",
+                    WorkerCatalog::get().server.url(Catalog::FILE_NAME)
+                ),
+            )
+            .write_file(
+                "Cargo.toml",
+                "[package]\nname = \"tool\"\nversion = \"0.2.0\"\nedition = \"2024\"\n",
+            )
+            .write_file("src/main.rs", "fn main() {}\n")
+            .commit("Base");
+
+        fixture
+    }
+
     fn install_workers(&self) -> &Self {
         for command in [&["workers", "update"][..], &["workers", "install"]] {
             let output = self.reman(command);
@@ -233,7 +258,6 @@ impl WorkerCatalog {
         }
     }
 
-    /// The variables that place the store's cache folder on each platform.
     pub fn create_cache_environment(&self) -> Vec<(&'static str, &Path)> {
         ["HOME", "XDG_CACHE_HOME", "LOCALAPPDATA"]
             .map(|name| (name, self.cache.path()))

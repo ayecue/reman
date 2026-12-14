@@ -28,6 +28,16 @@ pub struct PublishRequest<'a> {
     pub packages: Vec<PublishPackage<'a>>,
     /// Absolute.
     pub output: &'a Path,
+    /// `None` indicates `reman-package-manager` 1.0, which has no authentication field; the package manager decides
+    /// from its own environment.
+    pub authentication: Option<PublishAuthentication>,
+}
+
+/// A CI identity attests the packages uploaded by the commands.
+#[derive(Clone, Copy)]
+pub struct PublishAuthentication {
+    pub uses_token: bool,
+    pub uses_identity: bool,
 }
 
 pub struct PublishPackage<'a> {
@@ -36,8 +46,8 @@ pub struct PublishPackage<'a> {
     pub file: Option<PathBuf>,
 }
 
-/// Paths in `removals` and `files` are absolute. Removals happen before the first upload of a real run; files are
-/// written before its commands.
+/// Paths in `removals` and `files` are absolute. Removals happen before the first upload of a real run; file
+/// writes happen before its commands.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PublishPlan {
     pub removals: Vec<PathBuf>,

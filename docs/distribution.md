@@ -13,7 +13,7 @@ complete, so a repository names a catalog by a URL that follows the newest relea
     {
       "name": "reman-typescript",
       "version": "1.0.0",
-      "protocols": { "reman-ecosystem": "1.0", "reman-package-manager": "1.0", "reman-registry": "1.0" },
+      "protocols": { "reman-ecosystem": "1.0", "reman-package-manager": "1.1", "reman-registry": "1.0" },
       "serves": { "ecosystem": ["typescript"], "package-manager": ["npm", "pnpm"], "registry": ["npm"] },
       "targets": {
         "aarch64-apple-darwin": {
@@ -64,7 +64,7 @@ Without `[catalogs]`, reman takes its own catalog.
 | Command | What it does |
 |---|---|
 | `reman workers update [NAME...] [--catalog NAME=URL]` | Reads the catalogs and locks, per worker, the newest version whose protocol majors this reman supports, reporting the versions it skips and why. Two catalogs offering a worker of one name, or two workers serving one kind under one name, are an error. `--catalog` reads a catalog of `[catalogs]` from another URL or a file path without changing the URL recorded in `reman.lock`. |
-| `reman workers install` | Downloads each locked worker's binary for this platform the store lacks, checks its SHA-256 against `reman.lock`, refusing a mismatch without installing anything, and starts it once to write its `description.json`. |
+| `reman workers install` | Downloads each locked worker's binary for this platform the store lacks, or whose installed binary differs from the SHA-256 in `reman.lock` (another build of that version), checks the download's SHA-256 against `reman.lock`, refusing a mismatch without installing anything, and starts it once to write its `description.json`. Installing a development build (a version such as `1.1.0+dev.0e5721e`) removes the worker's other development builds from the store; released versions stay. |
 | `reman workers list` | Each locked worker's version, kinds, and whether it is installed. |
 | `reman workers catalog` | Writes or extends a catalog, as above. |
 

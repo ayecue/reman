@@ -5,7 +5,8 @@ use reman_es_core::{Command, DefaultTaskTable, FileTree, Package, PackageDiscove
 use reman_http::{AuthorizedClient, HttpClient};
 use reman_pm_cargo::Cargo;
 use reman_pm_core::{
-    PackageManager, PublishPlan, PublishRequest, PublishStep, Registry, UploadFailure,
+    PackageManager, PublishAuthentication, PublishPlan, PublishRequest, PublishStep, Registry,
+    UploadFailure,
 };
 use reman_worker::Worker;
 use tempfile::TempDir;
@@ -134,6 +135,24 @@ impl UploadScript {
     }
 }
 
+impl ScriptPackageManager {
+    fn describe_authentication(authentication: Option<PublishAuthentication>) -> String {
+        let Some(authentication) = authentication else {
+            return "undecided".to_owned();
+        };
+
+        match (authentication.uses_token, authentication.uses_identity) {
+            (true, false) => format!("token from ${}", UploadScript::TOKEN_VARIABLE),
+            (true, true) => format!(
+                "token from ${}, provenance from the identity",
+                UploadScript::TOKEN_VARIABLE
+            ),
+            (false, true) => "the identity".to_owned(),
+            (false, false) => "nothing".to_owned(),
+        }
+    }
+}
+
 impl PackageManager for ScriptPackageManager {
     fn name(&self) -> &str {
         UploadScript::NAME
@@ -181,7 +200,7 @@ impl PackageManager for ScriptPackageManager {
             removals: Vec::new(),
             files: vec![(
                 request.output.join(UploadScript::CONFIGURATION),
-                format!("token from ${}", UploadScript::TOKEN_VARIABLE),
+                Self::describe_authentication(request.authentication),
             )],
             steps,
         })

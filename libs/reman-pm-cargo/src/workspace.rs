@@ -8,35 +8,66 @@ use toml::{Table, Value};
 
 pub struct CargoWorkspace {
     folder: PathBuf,
-    table: Table,
+    /// A package without a `[workspace]` is a workspace of its own, as Cargo treats it.
+    workspace: Option<Table>,
 }
 
 impl CargoWorkspace {
     pub fn read(root: &Path, folder: &Path) -> Result<Self> {
         let manifest = CargoManifest::read(root, folder)?;
-        let Some(table) = manifest.workspace() else {
+        let workspace = manifest.workspace().cloned();
+
+        if workspace.is_none() && manifest.name()?.is_none() {
             bail!(
-                "{} has no [workspace]",
+                "{} has neither [workspace] nor [package]",
                 folder.join(CargoManifest::FILE_NAME).to_slash()
             );
-        };
+        }
 
         Ok(CargoWorkspace {
             folder: folder.to_owned(),
-            table: table.clone(),
+            workspace,
         })
+    }
+
+    /// Packages below another package, such as test fixtures, are excluded.
+    pub fn find_folders(root: &Path, manifests: &[PathBuf]) -> Result<Vec<PathBuf>> {
+        let folders = manifests
+            .iter()
+            .map(|manifest| manifest.parent().unwrap_or(Path::new("")).to_path_buf())
+            .collect::<BTreeSet<_>>();
+        let mut workspaces = Vec::new();
+
+        for folder in &folders {
+            let manifest = CargoManifest::read(root, folder)?;
+            let is_workspace = manifest.workspace().is_some()
+                || (manifest.name()?.is_some()
+                    && !manifest.names_workspace()
+                    && !folder
+                        .ancestors()
+                        .skip(1)
+                        .any(|ancestor| folders.contains(ancestor)));
+
+            if is_workspace {
+                workspaces.push(folder.clone());
+            }
+        }
+
+        Ok(workspaces)
     }
 
     pub fn find_packages(&self, tree: &FileTree<'_>) -> Result<Vec<Package>> {
         let root = tree.root();
         let version = self
-            .table
-            .get("package")
+            .workspace
+            .as_ref()
+            .and_then(|workspace| workspace.get("package"))
             .and_then(|package| package.get("version"))
             .and_then(Value::as_str);
         let dependencies = self
-            .table
-            .get("dependencies")
+            .workspace
+            .as_ref()
+            .and_then(|workspace| workspace.get("dependencies"))
             .and_then(Value::as_table)
             .cloned()
             .unwrap_or_default();
@@ -72,8 +103,11 @@ impl CargoWorkspace {
     }
 
     fn members(&self, tree: &FileTree<'_>) -> Result<Vec<PathBuf>> {
-        let patterns = self.read_patterns("members")?;
-        let exclusions = self.read_patterns("exclude")?;
+        let Some(workspace) = &self.workspace else {
+            return Ok(vec![self.folder.clone()]);
+        };
+        let patterns = Self::read_patterns(workspace, &self.folder, "members")?;
+        let exclusions = Self::read_patterns(workspace, &self.folder, "exclude")?;
         let globs = GlobMatcher::new(patterns.iter().map(|pattern| pattern.trim_end_matches('/')))?;
         let mut members = BTreeSet::new();
 
@@ -101,8 +135,8 @@ impl CargoWorkspace {
         Ok(members.into_iter().collect())
     }
 
-    fn read_patterns(&self, key: &str) -> Result<Vec<String>> {
-        let Some(patterns) = self.table.get(key) else {
+    fn read_patterns(workspace: &Table, folder: &Path, key: &str) -> Result<Vec<String>> {
+        let Some(patterns) = workspace.get(key) else {
             return Ok(Vec::new());
         };
         let patterns = patterns.as_array().and_then(|patterns| {
@@ -115,7 +149,7 @@ impl CargoWorkspace {
         patterns.with_context(|| {
             format!(
                 "`{}`: `[workspace] {key}` must be a list of strings",
-                self.folder.join(CargoManifest::FILE_NAME).to_slash()
+                folder.join(CargoManifest::FILE_NAME).to_slash()
             )
         })
     }

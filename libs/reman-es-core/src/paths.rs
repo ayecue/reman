@@ -7,6 +7,9 @@ pub trait PathExt {
     fn normalize(&self) -> PathBuf;
 
     fn to_slash(&self) -> String;
+
+    /// A repository folder in messages: slash-separated, and `.` for the root.
+    fn describe_folder(&self) -> String;
 }
 
 impl PathExt for Path {
@@ -26,6 +29,13 @@ impl PathExt for Path {
         }
 
         normal
+    }
+
+    fn describe_folder(&self) -> String {
+        match self.to_slash() {
+            folder if folder.is_empty() => ".".to_owned(),
+            folder => folder,
+        }
     }
 
     fn to_slash(&self) -> String {
