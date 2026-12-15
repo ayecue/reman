@@ -7,6 +7,7 @@ use indexmap::IndexMap;
 use reman_es_core::{GlobMatcher, PathExt, Scope};
 use reman_worker_manager::WorkerLock;
 
+use crate::changes::ReleaseHistory;
 use crate::config;
 use crate::language::Language;
 use crate::package_manager::{LockChange, PackageManager};
@@ -23,8 +24,13 @@ pub struct Diff {
 impl Diff {
     pub fn find_release_base(repository: &Repository) -> Result<String> {
         let git = repository.open_checkout()?;
+        let Some(record) = repository.changes().record()? else {
+            return git.head();
+        };
+        let mut history = ReleaseHistory::read(repository, &git)?;
+        let starts = history.find_release_starts(&record)?;
 
-        match git.last_commit_of(&repository.changes().record_path())? {
+        match history.find_last_release(&starts)? {
             Some(commit) => Ok(commit),
             None => git.head(),
         }

@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use anyhow::{Context, Result};
+use regex::Regex;
 use reman_es_core::{Dependency, PathExt, Scope, Target};
 use roxmltree::{Document, Node};
 
@@ -10,6 +12,12 @@ pub struct MsBuildFile<'input> {
 }
 
 impl<'input> MsBuildFile<'input> {
+    /// MSBuild imports the nearest of each into every project below its folder.
+    pub const DIRECTORY_FILES: [&str; 3] = [
+        Self::DIRECTORY_PROPS,
+        "Directory.Build.targets",
+        "Directory.Packages.props",
+    ];
     pub const DIRECTORY_PROPS: &str = "Directory.Build.props";
 
     pub fn is_project(path: &Path) -> bool {
@@ -17,10 +25,10 @@ impl<'input> MsBuildFile<'input> {
             .is_some_and(|extension| extension == "csproj")
     }
 
-    pub fn find_nearest_props(root: &Path, directory: &Path) -> Option<PathBuf> {
+    pub fn find_nearest(root: &Path, directory: &Path, name: &str) -> Option<PathBuf> {
         directory
             .ancestors()
-            .map(|folder| folder.join(Self::DIRECTORY_PROPS))
+            .map(|folder| folder.join(name))
             .find(|candidate| root.join(candidate).is_file())
     }
 
@@ -104,6 +112,33 @@ impl<'input> MsBuildFile<'input> {
         output.push_str(&self.text[position..]);
 
         Some(output)
+    }
+
+    /// Literal paths and `GetPathOfFileAbove` paths, including `$(MSBuildThisFile)`, resolve to existing files.
+    pub fn find_imports(&self, root: &Path, path: &Path) -> Vec<PathBuf> {
+        static FILE_ABOVE: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"GetPathOfFileAbove\(\s*'?([^',)]+)'?").unwrap());
+
+        let directory = path.parent().unwrap_or(Path::new(""));
+
+        self.element_attributes("Import", "Project")
+            .filter_map(|project| {
+                let import = if let Some(captures) = FILE_ABOVE.captures(project) {
+                    let name = match captures[1].trim() {
+                        "$(MSBuildThisFile)" => path.file_name()?.to_str()?,
+                        name => name,
+                    };
+
+                    Self::find_nearest(root, directory.parent()?, name)?
+                } else if !project.contains("$(") {
+                    directory.join(project.replace('\\', "/")).normalize()
+                } else {
+                    return None;
+                };
+
+                root.join(&import).is_file().then_some(import)
+            })
+            .collect()
     }
 
     pub fn find_project_references(&self, directory: &Path, scope: Scope) -> Vec<Dependency> {

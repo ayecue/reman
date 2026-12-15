@@ -6,7 +6,7 @@ use regex::Regex;
 use reman_es_core::PathExt;
 use roxmltree::Document;
 
-use super::msbuild::MsBuildFile;
+use super::ms_build_file::MsBuildFile;
 
 pub struct Solution {
     pub path: PathBuf,

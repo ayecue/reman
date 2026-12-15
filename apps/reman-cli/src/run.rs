@@ -111,7 +111,6 @@ impl Cli {
         )?)
     }
 
-    /// The root reman.toml's [catalogs], or reman's own catalog.
     fn read_catalogs(root: &Path) -> Result<BTreeMap<String, String>> {
         let path = root.join(config::FILE_NAME);
         let catalogs = if path.exists() {
@@ -321,8 +320,14 @@ impl Command {
                     .create(&projects, &message)?
                     .save(dry_run)?;
             }
-            Command::Check { base } => {
-                let report = Check::run(repository, base.as_deref())?;
+            Command::Check { base, since } => {
+                if since.is_some() {
+                    eprintln!(
+                        "warning: `reman check --since` is deprecated and will be removed in reman 2.0: use `--base`"
+                    );
+                }
+
+                let report = Check::run(repository, base.or(since).as_deref())?;
 
                 Self::print_report(&report);
 

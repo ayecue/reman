@@ -30,8 +30,7 @@ impl ReleaseRecord {
     }
 
     pub fn render(&self) -> Result<String> {
-        let header =
-            "# Versions at the last release; its commit is the base for the next release.\n\n";
+        let header = "# Versions at the last release; a project's changes count from the release that set its version or consumed a change file naming it.\n\n";
 
         Ok(format!("{header}{}", toml::to_string(self)?))
     }

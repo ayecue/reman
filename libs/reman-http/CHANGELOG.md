@@ -1,5 +1,23 @@
 # reman-http
 
+## 1.2.0 · 2026-12-15
+
+### Patch changes
+
+- reman-cli, reman-core: `reman check` counts each project's changes from its last release: the commit that changed its version in
+  `.changes/release.toml` or added its entry, or that consumed a change file naming it. Editing other lines of the
+  record, such as removing the entry of a removed project, no longer changes the base for every project; previously,
+  that could make `check` miss changes before the edit. `reman impact` and the tasks' `--since` without a revision count
+  from the newest of these releases.
+- reman-cli: `reman check --since` was the name of `--base` in reman 0.1 and remained available as a hidden alias. It is now listed
+  in `reman check --help` as deprecated and warns when used: use `--base`. It will be removed in reman 2.0.
+- reman-dotnet, reman-es-dotnet: Changes to `Directory.Build.props`, `Directory.Build.targets` or `Directory.Packages.props`, and to the files they
+  import, now count for each .NET package whose projects import them, in `reman check`, `reman impact` and tasks using
+  `--since`. `GetPathOfFileAbove` imports find the file they name rather than always `Directory.Build.props`.
+- reman-cli, reman-core: `reman init` no longer proposes a workspace for packages already read by a declared workspace in a parent folder, such
+  as fixtures below a development workspace. Previously, the resulting overlapping workspaces caused an "is a package of
+  both" error.
+
 ## 1.1.1 · 2026-12-14
 
 ### Patch changes

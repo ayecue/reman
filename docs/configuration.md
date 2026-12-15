@@ -88,11 +88,17 @@ development-workspace constraints, and whether every changed project requiring
 a release is named by a pending change file. Every normal dependency or `uses`
 target shipped by a project must itself be a project.
 
-The default diff base is the last commit that wrote `.changes/release.toml`,
-or HEAD when no such commit exists. `--base REV` selects another base for
-change-file coverage, such as the branch a pull request merges into; the last release stays the base when it
-follows `REV`. The diff includes uncommitted and untracked files. In
+Each project's changes count from its last release: the newest commit on the first-parent history of HEAD that
+changed its version in `.changes/release.toml` or added its entry, or that consumed a change file naming it, such as a
+`none` one. A merged pull request is one commit there. Editing other lines of the record, such as removing the entry
+of a removed project, does not change any project's release. A project absent from the record and a file belonging to
+no package use the repository's last release as their base: the newest of the projects' last releases. `reman impact`
+and the tasks' `--since` without `REV` also use that release; without a committed release record, it is HEAD.
+`--base REV` selects another base for change-file coverage, such as the branch a pull request merges into; a project's
+last release stays its base when it follows `REV`. The diff includes uncommitted and untracked files. In
 [pull-request versioning](#pull-request-versioning), `--base` checks the version raise of the pull request.
+`--since REV`, the name of `--base` in reman 0.1, still works but warns: it is deprecated and will be removed in
+reman 2.0.
 
 - A file belongs to the innermost package containing it, or to packages that
   read its folder.
@@ -141,7 +147,8 @@ It fails when:
 - a version differs from the one its release produces: the record before its release commit, raised by the change files
   consumed since. The release commit of a project is the newest commit on the first-parent history of HEAD that
   changed its record entry; a merged pull request is one commit there;
-- a project changed after its release commit, and neither a change file consumed since nor a pending one names it.
+- a project changed after its [last release](#checks-and-change-attribution), and neither a change file consumed since
+  nor a pending one names it.
   As in a pull request, a file whose only difference is a version raise doesn't count.
 
 To redo a stale raise, commit the raise on its own: rebase onto the base, drop that commit, and run
@@ -381,4 +388,6 @@ it. .NET packages are private when every project is test-only (including
 `IsTestProject`) or sets `<IsPackable>false</IsPackable>`. Running `init` again
 fills only what is missing: new files, and in an existing `reman.toml` the workspaces it lacks (one more makes them
 all `[[workspace]]`) and the `[project]` of a package that only such a workspace brings, such as a single crate at the
-root. A workspace that would read a package of another workspace in its folder, declared or added before it, is omitted and listed for review. Other content in an existing file is unchanged.
+root. A workspace whose packages a workspace of its language already reads, declared or added before it in any
+folder, is omitted, such as one for the fixtures below a development workspace; one that would read a package of
+another language's workspace is omitted and listed for review. Other content in an existing file is unchanged.

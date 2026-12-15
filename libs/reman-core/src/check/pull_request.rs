@@ -80,7 +80,7 @@ impl Check<'_> {
 
         self.check_next_release_changes(&next_release);
         changes.extend(next_release);
-        self.check_declared_versions(&changes, base_record.as_ref());
+        self.check_change_levels(&changes, base_record.as_ref());
 
         let projects = self
             .repository
@@ -103,7 +103,7 @@ impl Check<'_> {
         diff.release_files.retain(|_, files| !files.is_empty());
         diff.orphans.retain(|file| !raise_files.contains(file));
 
-        self.check_unnamed_projects(&diff, &changes);
+        self.check_project_change_files(&diff, &changes);
         self.check_orphans(&diff);
 
         Ok(())

@@ -1,4 +1,5 @@
 use reman_core::check::Check;
+use reman_core::diff::Diff;
 
 use crate::support::RepositoryFixture;
 use crate::support::release::{apply, create_diamond};
@@ -118,5 +119,188 @@ fn should_report_a_project_without_its_changelog() {
     assert_eq!(
         report.errors,
         ["rs/left has no changelog rs/left/CHANGELOG.md (`reman init` writes one)"]
+    );
+}
+
+#[test]
+fn should_count_a_directory_build_file_as_a_change_of_the_dotnet_projects_below_it() {
+    let fixture = RepositoryFixture::new();
+    let project = "<Project Sdk=\"Microsoft.NET.Sdk\" />\n";
+    let props = "<Project><PropertyGroup><Version>0.1.0</Version></PropertyGroup></Project>\n";
+
+    fixture
+        .write_file("dotnet/reman.toml", "[workspace]\nlanguage = \"dotnet\"\n")
+        .write_file("dotnet/Directory.Build.props", props)
+        .write_file("dotnet/Directory.Build.targets", "<Project />\n")
+        .write_file("dotnet/Directory.Packages.props", "<Project />\n")
+        .write_file("dotnet/App/App.csproj", project)
+        .write_file("dotnet/Lib/Lib.csproj", project)
+        .write_file("dotnet/Lib/tests/Lib.Tests.csproj", project)
+        .write_file("dotnet/Tool/Tool.csproj", project);
+
+    for name in ["App", "Lib"] {
+        fixture
+            .write_file(
+                &format!("dotnet/{name}/reman.toml"),
+                "[project]\nkind = \"library\"\n",
+            )
+            .write_file(
+                &format!("dotnet/{name}/CHANGELOG.md"),
+                &format!("# {name}\n"),
+            );
+    }
+
+    fixture.write_release_record().commit();
+
+    let release = fixture.head();
+
+    for (file, text) in [
+        (
+            "dotnet/Directory.Build.props",
+            props.replace("<Version>", "<Nullable>enable</Nullable><Version>"),
+        ),
+        (
+            "dotnet/Directory.Build.targets",
+            "<Project><Target Name=\"Pack\" /></Project>\n".to_owned(),
+        ),
+        (
+            "dotnet/Directory.Packages.props",
+            "<Project><ItemGroup /></Project>\n".to_owned(),
+        ),
+    ] {
+        let original = fixture.read_file(file);
+
+        fixture.write_file(file, &text);
+
+        let repository = fixture.repository();
+        let report = Check::run(&repository, None).unwrap();
+        let impact = Diff::from_revision(&repository, None)
+            .unwrap()
+            .impact(&repository)
+            .into_iter()
+            .map(|node| repository.nodes[node].id.clone())
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            report.errors,
+            ["App", "Lib"].map(|name| format!(
+                "dotnet/{name} changed since {} ({file}) but no change file names it (`reman change dotnet/{name}:<level>`, `none` if it needs no release)",
+                &release[..10]
+            )),
+            "{file}"
+        );
+        assert_eq!(
+            impact,
+            ["dotnet/App", "dotnet/Lib", "dotnet/Tool"],
+            "{file}"
+        );
+
+        fixture.write_file(file, &original);
+    }
+}
+
+#[test]
+fn should_count_changes_from_each_project_s_release_past_an_unrelated_record_edit() {
+    let fixture = create_diamond();
+    let release = fixture.head();
+    let record = fixture.read_file(".changes/release.toml");
+
+    fixture
+        .write_file(
+            ".changes/release.toml",
+            &format!("{record}\"rs/removed\" = \"0.1.0\"\n"),
+        )
+        .commit()
+        .write_file("rs/core/src/lib.rs", "pub fn before_the_edit() {}\n")
+        .commit()
+        .write_file(
+            ".changes/release.toml",
+            &format!("# Edited by hand.\n{record}"),
+        )
+        .commit()
+        .write_file("rs/app/src/lib.rs", "pub fn after_the_edit() {}\n")
+        .commit();
+
+    let repository = fixture.repository();
+    let report = Check::run(&repository, None).unwrap();
+    let impact = Diff::from_revision(&repository, None)
+        .unwrap()
+        .impact(&repository)
+        .into_iter()
+        .map(|node| repository.nodes[node].id.clone())
+        .collect::<Vec<_>>();
+    let mut errors = report.errors;
+
+    errors.sort();
+
+    assert_eq!(
+        errors,
+        [("app", "rs/app/src/lib.rs"), ("core", "rs/core/src/lib.rs")].map(|(name, file)| format!(
+            "rs/{name} changed since {} ({file}) but no change file names it (`reman change rs/{name}:<level>`, `none` if it needs no release)",
+            &release[..10]
+        ))
+    );
+    assert_eq!(impact.len(), 4, "{impact:?}");
+}
+
+#[test]
+fn should_count_changes_from_the_release_that_raised_a_project() {
+    let fixture = create_diamond();
+
+    fixture
+        .write_file("rs/core/src/lib.rs", "pub fn released() {}\n")
+        .write_change_file("core", &[("core", "patch")], "A function.")
+        .commit();
+    apply(&fixture.repository());
+    fixture.commit();
+
+    let release = fixture.head();
+
+    assert_eq!(
+        Check::run(&fixture.repository(), None).unwrap().errors,
+        Vec::<String>::new()
+    );
+
+    fixture
+        .write_file("rs/core/src/lib.rs", "pub fn unreleased() {}\n")
+        .commit();
+
+    assert_eq!(
+        Check::run(&fixture.repository(), None).unwrap().errors,
+        [format!(
+            "rs/core changed since {} (rs/core/src/lib.rs) but no change file names it (`reman change rs/core:<level>`, `none` if it needs no release)",
+            &release[..10]
+        )]
+    );
+}
+
+#[test]
+fn should_count_changes_from_the_release_that_named_a_project_none() {
+    let fixture = create_diamond();
+
+    fixture
+        .write_file("rs/core/src/lib.rs", "// A comment.\n")
+        .write_change_file("comment", &[("core", "none")], "")
+        .commit();
+    apply(&fixture.repository());
+    fixture.commit();
+
+    let release = fixture.head();
+
+    assert_eq!(
+        Check::run(&fixture.repository(), None).unwrap().errors,
+        Vec::<String>::new()
+    );
+
+    fixture
+        .write_file("rs/core/src/lib.rs", "pub fn unreleased() {}\n")
+        .commit();
+
+    assert_eq!(
+        Check::run(&fixture.repository(), None).unwrap().errors,
+        [format!(
+            "rs/core changed since {} (rs/core/src/lib.rs) but no change file names it (`reman change rs/core:<level>`, `none` if it needs no release)",
+            &release[..10]
+        )]
     );
 }

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use anyhow::Result;
 use reman_es_core::{PathExt, Scope, VersionSource};
 
-use crate::changes::{ChangeFile, Level, ReleaseRecord};
+use crate::changes::{ChangeFile, Level, ReleaseHistory, ReleaseRecord};
 use crate::checkout::CommitId;
 use crate::config::VersionRaise;
 use crate::diff::Diff;
@@ -57,7 +57,7 @@ impl<'a> Check<'a> {
         };
 
         check.check_problems();
-        check.check_shipped_packages();
+        check.check_dependency_projects();
         check.check_versions();
         check.check_apps();
         check.check_dev_packages();
@@ -80,7 +80,7 @@ impl<'a> Check<'a> {
         }
     }
 
-    fn check_shipped_packages(&mut self) {
+    fn check_dependency_projects(&mut self) {
         for edge in &self.repository.edges {
             let (from, to) = (
                 &self.repository.nodes[edge.from],
@@ -219,14 +219,68 @@ impl<'a> Check<'a> {
             }
         }
 
-        self.check_declared_versions(&changes, folder.record()?.as_ref());
+        self.check_change_levels(&changes, folder.record()?.as_ref());
         self.check_version_groups(&changes, folder.record()?.as_ref());
 
-        let base = self.diff_base(base)?;
-        let diff = Diff::from_revision(self.repository, base.as_deref())?;
+        self.check_changes_since_releases(base, &changes)
+    }
 
-        self.check_unnamed_projects(&diff, &changes);
-        self.check_orphans(&diff);
+    /// Each project's changes count from its last release, or from `base` when that follows it, because the change
+    /// files of a release cover the commits before it. A project the release record doesn't name, and a file of no
+    /// package, count from the repository's last release.
+    fn check_changes_since_releases(
+        &mut self,
+        base: Option<&str>,
+        changes: &[Change],
+    ) -> Result<()> {
+        let git = self.repository.open_checkout()?;
+        let mut history = ReleaseHistory::read(self.repository, &git)?;
+        let starts = match self.repository.changes().record()? {
+            Some(record) => history.find_release_starts(&record)?,
+            None => BTreeMap::new(),
+        };
+        let last_release = match history.find_last_release(&starts)? {
+            Some(last_release) => last_release,
+            None => git.head()?,
+        };
+        let base = base.map(|base| git.resolve(base)).transpose()?;
+        let follow_base = |release: &String| -> Result<String> {
+            Ok(match &base {
+                Some(base) if !git.is_ancestor(base, release)? => base.clone(),
+                _ => release.clone(),
+            })
+        };
+        let orphan_start = follow_base(&last_release)?;
+        let mut nodes_by_release = BTreeMap::<&String, BTreeSet<usize>>::new();
+        let mut nodes_by_start = BTreeMap::<String, BTreeSet<usize>>::new();
+
+        for (index, _) in self.repository.projects() {
+            let release = starts
+                .get(&index)
+                .map_or(&last_release, |start| &start.change_base);
+
+            nodes_by_release.entry(release).or_default().insert(index);
+        }
+
+        nodes_by_start.entry(orphan_start.clone()).or_default();
+
+        for (release, nodes) in nodes_by_release {
+            nodes_by_start
+                .entry(follow_base(release)?)
+                .or_default()
+                .extend(nodes);
+        }
+
+        for (start, nodes) in nodes_by_start {
+            let mut diff = Diff::from_revision(self.repository, Some(&start))?;
+
+            if start == orphan_start {
+                self.check_orphans(&diff);
+            }
+
+            diff.release_files.retain(|node, _| nodes.contains(node));
+            self.check_project_change_files(&diff, changes);
+        }
 
         Ok(())
     }
@@ -257,21 +311,6 @@ impl<'a> Check<'a> {
         }
     }
 
-    /// Use the last release as the base when it follows `base`, because its change files cover earlier commits.
-    fn diff_base(&self, base: Option<&str>) -> Result<Option<String>> {
-        let Some(base) = base else {
-            return Ok(None);
-        };
-        let release = Diff::find_release_base(self.repository)?;
-        let git = self.repository.open_checkout()?;
-
-        Ok(Some(if git.is_ancestor(base, &release)? {
-            release
-        } else {
-            git.resolve(base)?
-        }))
-    }
-
     fn check_version_groups(&mut self, changes: &[Change], record: Option<&ReleaseRecord>) {
         if let Err(error) = Plan::new(self.repository, changes, record)
             && let Some(conflict) = error.downcast_ref::<VersionGroupConflict>()
@@ -280,13 +319,13 @@ impl<'a> Check<'a> {
         }
     }
 
-    fn check_declared_versions(&mut self, changes: &[Change], record: Option<&ReleaseRecord>) {
+    fn check_change_levels(&mut self, changes: &[Change], record: Option<&ReleaseRecord>) {
         let mut levels = BTreeMap::<usize, Level>::new();
 
         for (node, level) in changes.iter().flat_map(|change| &change.levels) {
-            let declared_level = levels.entry(*node).or_insert(Level::None);
+            let change_level = levels.entry(*node).or_insert(Level::None);
 
-            *declared_level = (*declared_level).max(*level);
+            *change_level = (*change_level).max(*level);
         }
 
         for (index, node) in self.repository.projects() {
@@ -325,7 +364,7 @@ impl<'a> Check<'a> {
         }
     }
 
-    fn check_unnamed_projects(&mut self, diff: &Diff, changes: &[Change]) {
+    fn check_project_change_files(&mut self, diff: &Diff, changes: &[Change]) {
         let projects_in_changes = changes
             .iter()
             .flat_map(|change| change.levels.iter().map(|(node, _)| *node))

@@ -1,6 +1,7 @@
 //! Change files have YAML project levels between `---` lines, followed by their note.
 
 mod folder;
+mod history;
 mod level;
 mod record;
 
@@ -10,6 +11,7 @@ use anyhow::{Context, Result, anyhow, bail};
 pub use folder::ChangeFolder;
 use gray_matter::engine::YAML;
 use gray_matter::{Matter, Pod};
+pub(crate) use history::ReleaseHistory;
 use indexmap::IndexMap;
 pub use level::Level;
 pub use record::ReleaseRecord;
