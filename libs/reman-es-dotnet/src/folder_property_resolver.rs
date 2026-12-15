@@ -2,13 +2,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use regex::Regex;
 use reman_es_core::{Dependency, PathExt, Reference, Scope, Target};
 
-use super::msbuild::MsBuildFile;
-
-const IMPORT_DEPTH: usize = 8;
+use super::import_chain::ImportChain;
+use super::ms_build_file::MsBuildFile;
 
 #[derive(Default)]
 pub struct FolderPropertyResolver {
@@ -19,8 +18,12 @@ impl FolderPropertyResolver {
     pub fn from_directory(root: &Path, directory: &Path) -> Result<Self> {
         let mut resolver = FolderPropertyResolver::default();
 
-        if let Some(props) = MsBuildFile::find_nearest_props(root, directory) {
-            resolver.read(root, &props, 0)?;
+        if let Some(props) =
+            MsBuildFile::find_nearest(root, directory, MsBuildFile::DIRECTORY_PROPS)
+        {
+            for file in ImportChain::read(root, &props)?.files() {
+                resolver.read(root, file)?;
+            }
         }
 
         Ok(resolver)
@@ -56,7 +59,6 @@ impl FolderPropertyResolver {
             .collect()
     }
 
-    /// For example, `$(Typeport)libs/core/Core.csproj`.
     pub fn find_project_references(&self, file: &MsBuildFile<'_>, scope: Scope) -> Vec<Dependency> {
         static PROJECT: LazyLock<Regex> =
             LazyLock::new(|| Regex::new(r"^\$\((\w+)\)([^$';*]+)$").unwrap());
@@ -77,34 +79,14 @@ impl FolderPropertyResolver {
             .collect()
     }
 
-    fn read(&mut self, root: &Path, props: &Path, depth: usize) -> Result<()> {
+    fn read(&mut self, root: &Path, props: &Path) -> Result<()> {
         static FULL_PATH: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(r"^\$\(\[System\.IO\.Path\]::GetFullPath\('\$\(MSBuildThisFileDirectory\)([^']*)'\)\)$").unwrap()
         });
 
-        if depth > IMPORT_DEPTH {
-            bail!("{}: imports nest past the depth limit", props.to_slash());
-        }
-
         let text = MsBuildFile::read(root, props)?;
         let file = MsBuildFile::parse(&text, props)?;
         let directory = props.parent().unwrap_or(Path::new(""));
-
-        for project in file.element_attributes("Import", "Project") {
-            let import = if project.contains("GetPathOfFileAbove") {
-                directory
-                    .parent()
-                    .and_then(|parent| MsBuildFile::find_nearest_props(root, parent))
-            } else if !project.contains("$(") {
-                Some(directory.join(project.replace('\\', "/")).normalize())
-            } else {
-                None
-            };
-
-            if let Some(import) = import.filter(|import| root.join(import).exists()) {
-                self.read(root, &import, depth + 1)?;
-            }
-        }
 
         for (name, value) in file.property_values() {
             if let Some(captures) = FULL_PATH.captures(value) {

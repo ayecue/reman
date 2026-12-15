@@ -88,8 +88,17 @@ impl VcsFixture {
         }
     }
 
+    /// `git rebase --exec` sets `GIT_DIR` and other variables that redirect nested Git commands to another repository.
     fn run_git(&self, args: &[&str]) {
-        let status = Command::new("git")
+        let mut command = Command::new("git");
+
+        for (variable, _) in std::env::vars_os() {
+            if variable.to_string_lossy().starts_with("GIT_") {
+                command.env_remove(variable);
+            }
+        }
+
+        let status = command
             .args(args)
             .current_dir(self.root())
             .status()

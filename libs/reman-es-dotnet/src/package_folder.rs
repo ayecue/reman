@@ -3,8 +3,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use reman_es_core::{FileTree, Package, PathExt, Scope};
 
-use super::msbuild::MsBuildFile;
-use super::properties::FolderPropertyResolver;
+use super::folder_property_resolver::FolderPropertyResolver;
+use super::import_chain::ImportChain;
+use super::ms_build_file::MsBuildFile;
 
 const PROGRAM_OUTPUTS: [&str; 2] = ["Exe", "WinExe"];
 
@@ -49,6 +50,9 @@ impl PackageFolder {
             dependencies.extend(file.find_project_references(directory, scope));
             dependencies.extend(property_resolver.find_project_references(&file, scope));
             references.extend(property_resolver.find_references(&file, scope, project));
+            references.extend(
+                ImportChain::read_directory_files(root, directory)?.into_references(scope, project),
+            );
         }
 
         let version = Self::read_version(tree, &self.path)?;
@@ -108,7 +112,7 @@ impl PackageFolder {
             if let Some(version) = Self::read_version_value(tree.root(), &props)? {
                 return Ok(PackageVersion {
                     version: Some(version),
-                    version_group: Some(Self::name_shared_version(&props)),
+                    version_group: Some(Self::name_version_group(&props)),
                 });
             }
         }
@@ -119,11 +123,11 @@ impl PackageFolder {
         })
     }
 
-    pub fn name_shared_version(props: &Path) -> String {
+    pub fn name_version_group(props: &Path) -> String {
         format!("{} <Version>", props.to_slash())
     }
 
-    pub fn find_shared_version_file(version_group: &str) -> Option<PathBuf> {
+    pub fn find_version_group_file(version_group: &str) -> Option<PathBuf> {
         version_group.strip_suffix(" <Version>").map(PathBuf::from)
     }
 

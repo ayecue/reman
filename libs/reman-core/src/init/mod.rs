@@ -1,6 +1,5 @@
 mod matcher;
 
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -152,13 +151,14 @@ impl<'a> Initializer<'a> {
         Ok(None)
     }
 
-    /// When multiple ecosystems or package managers discover a folder, the first one defines its workspace. A workspace
-    /// that would read a package of a workspace declared or added in the folder before it is omitted.
+    /// Discovery order decides which ecosystem or package manager defines a folder's workspace. A candidate whose
+    /// packages a workspace of the same language already reads is omitted; one that would read a package of another
+    /// language's workspace is omitted for review.
     fn add_workspaces(&mut self, tree: &[PathBuf]) -> Result<()> {
         let reman = self.reman;
         let languages = reman.languages();
         let build_folders = languages.build_folders();
-        let mut packages_by_folder = BTreeMap::<PathBuf, BTreeSet<PathBuf>>::new();
+        let mut package_languages = self.read_workspace_package_languages()?;
 
         for language in languages.all() {
             let mut workspace_candidates = Vec::new();
@@ -181,22 +181,31 @@ impl<'a> Initializer<'a> {
                     }
 
                     let packages = self.read_packages(language, manager.as_deref(), &folder)?;
-                    let folder_packages = match packages_by_folder.entry(folder.clone()) {
-                        Entry::Occupied(entry) => entry.into_mut(),
-                        Entry::Vacant(entry) => entry.insert(self.read_config_packages(&folder)?),
-                    };
-
-                    if packages
+                    let reader_languages = packages
                         .iter()
-                        .any(|package| folder_packages.contains(package))
+                        .map(|package| package_languages.get(package))
+                        .collect::<Vec<_>>();
+
+                    if !packages.is_empty()
+                        && reader_languages
+                            .iter()
+                            .all(|reader| reader.is_some_and(|name| name == language.name()))
                     {
+                        continue;
+                    }
+
+                    if reader_languages.iter().any(Option::is_some) {
                         self.duplicate_package_workspaces
                             .insert(format!("{} ({language})", folder.describe_folder()));
 
                         continue;
                     }
 
-                    folder_packages.extend(packages);
+                    package_languages.extend(
+                        packages
+                            .into_iter()
+                            .map(|package| (package, language.name().to_owned())),
+                    );
 
                     let file = if self.current_files.contains_key(&folder) {
                         self.additions.entry(folder).or_default()
@@ -225,29 +234,35 @@ impl<'a> Initializer<'a> {
             .any(|workspace| workspace.language == language.name())
     }
 
-    fn read_config_packages(&self, folder: &Path) -> Result<BTreeSet<PathBuf>> {
+    fn read_workspace_package_languages(&self) -> Result<BTreeMap<PathBuf, String>> {
         let languages = self.reman.languages();
-        let mut packages = BTreeSet::new();
-        let Some(file) = self.current_files.get(folder) else {
-            return Ok(packages);
-        };
-
-        for workspace in &file.workspace.0 {
-            let language = languages.find(&workspace.language)?;
-            let setting = self
-                .current_files
+        let package_manager_setting = |language: &Language| {
+            self.current_files
                 .get(Path::new(""))
                 .and_then(|root| root.languages.get(language.name()))
-                .and_then(|table| table.package_manager.as_deref());
-            let manager = languages
-                .select_package_managers(&language, setting, &[folder.to_owned()])?
-                .pop()
-                .flatten();
+                .and_then(|table| table.package_manager.as_deref())
+        };
+        let mut package_languages = BTreeMap::new();
 
-            packages.extend(self.read_packages(&language, manager.as_deref(), folder)?);
+        for (folder, file) in &self.current_files {
+            for workspace in &file.workspace.0 {
+                let language = languages.find(&workspace.language)?;
+                let manager = languages
+                    .select_package_managers(
+                        &language,
+                        package_manager_setting(&language),
+                        std::slice::from_ref(folder),
+                    )?
+                    .pop()
+                    .flatten();
+
+                for package in self.read_packages(&language, manager.as_deref(), folder)? {
+                    package_languages.insert(package, language.name().to_owned());
+                }
+            }
         }
 
-        Ok(packages)
+        Ok(package_languages)
     }
 
     fn read_packages(

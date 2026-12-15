@@ -58,7 +58,6 @@ impl GitFixture {
         fixture
     }
 
-    /// A crate at the root of a new repository, whose reman.toml names only the catalog, without reman.lock.
     pub fn create_single_crate() -> Self {
         let fixture = GitFixture {
             dir: tempfile::tempdir().unwrap(),
@@ -174,19 +173,16 @@ impl GitFixture {
         self.commit("Release")
     }
 
-    /// `git rebase --exec` sets repository variables that would redirect nested Git commands to the outer repository.
+    /// `git rebase --exec` sets `GIT_DIR` and other variables that redirect nested Git commands to the outer repository.
     fn command(&self, program: &str) -> Command {
         let mut command = Command::new(program);
 
         command.current_dir(self.root());
 
-        for variable in [
-            "GIT_DIR",
-            "GIT_WORK_TREE",
-            "GIT_INDEX_FILE",
-            "GIT_COMMON_DIR",
-        ] {
-            command.env_remove(variable);
+        for (variable, _) in std::env::vars_os() {
+            if variable.to_string_lossy().starts_with("GIT_") {
+                command.env_remove(variable);
+            }
         }
 
         command

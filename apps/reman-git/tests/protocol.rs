@@ -20,7 +20,16 @@ fn should_serve_git() {
 fn should_read_a_checkout_and_a_file_at_head() {
     let dir = tempfile::tempdir().unwrap();
     let git = |arguments: &[&str]| {
-        let status = Command::new("git")
+        let mut command = Command::new("git");
+
+        // `git rebase --exec` sets `GIT_DIR` and other variables that redirect nested Git commands to another repository.
+        for (variable, _) in std::env::vars_os() {
+            if variable.to_string_lossy().starts_with("GIT_") {
+                command.env_remove(variable);
+            }
+        }
+
+        let status = command
             .args(arguments)
             .current_dir(dir.path())
             .env("GIT_AUTHOR_NAME", "test")

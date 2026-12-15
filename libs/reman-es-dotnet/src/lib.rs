@@ -1,13 +1,14 @@
-mod msbuild;
-mod package;
-mod properties;
+mod folder_property_resolver;
+mod import_chain;
+mod ms_build_file;
+mod package_folder;
 mod solution;
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
-pub use msbuild::MsBuildFile;
-pub use package::PackageFolder;
+pub use ms_build_file::MsBuildFile;
+pub use package_folder::PackageFolder;
 use reman_es_core::{
     DefaultTaskTable, Ecosystem, FIRST_VERSION, FileEditor, Package, PathExt, VersionChange,
     VersionScheme,
@@ -47,7 +48,7 @@ impl VersionScheme for Dotnet {
         changes: &[VersionChange<'_>],
         edits: &mut dyn FileEditor,
     ) -> Result<()> {
-        let mut shared_files = Vec::new();
+        let mut version_group_files = Vec::new();
 
         for change in changes {
             let mut has_replacement = false;
@@ -72,10 +73,10 @@ impl VersionScheme for Dotnet {
                 .package
                 .version_group
                 .as_deref()
-                .and_then(PackageFolder::find_shared_version_file)
+                .and_then(PackageFolder::find_version_group_file)
                 .filter(|_| !has_replacement)
             {
-                if shared_files.contains(&props) {
+                if version_group_files.contains(&props) {
                     continue;
                 }
 
@@ -90,7 +91,7 @@ impl VersionScheme for Dotnet {
                     has_replacement = true;
                 }
 
-                shared_files.push(props);
+                version_group_files.push(props);
             }
 
             if !has_replacement {
@@ -110,11 +111,10 @@ impl VersionScheme for Dotnet {
             return Ok(None);
         }
 
-        let above = package
-            .path
-            .parent()
-            .and_then(|parent| MsBuildFile::find_nearest_props(root, parent));
-        let import = if above.is_some() {
+        let ancestor_props = package.path.parent().and_then(|parent| {
+            MsBuildFile::find_nearest(root, parent, MsBuildFile::DIRECTORY_PROPS)
+        });
+        let import = if ancestor_props.is_some() {
             "  <Import Project=\"$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))\" />\n"
         } else {
             ""

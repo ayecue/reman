@@ -59,8 +59,11 @@ pub enum Command {
     Check {
         /// The branch a pull request merges into, such as `origin/main`: the changes since it need change files, and
         /// in pull-request versioning the branch contains it and has the versions its changes produce.
-        #[arg(long, alias = "since")]
+        #[arg(long)]
         base: Option<String>,
+        /// Deprecated: use `--base`; this option will be removed in reman 2.0.
+        #[arg(long, value_name = "BASE", conflicts_with = "base")]
+        since: Option<String>,
     },
     /// Preview the next release.
     Plan,

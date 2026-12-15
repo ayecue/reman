@@ -362,3 +362,32 @@ fn should_add_no_workspace_that_reads_the_package_of_a_declared_one() {
         "No workspace added that reads the packages of another, review: tool (typescript)\n"
     );
 }
+
+#[test]
+fn should_add_no_workspace_for_a_package_a_declared_workspace_above_reads() {
+    let fixture = RepositoryFixture::new();
+
+    fixture
+        .write_file(
+            "tests/fixtures/reman.toml",
+            "[workspace]\nlanguage = \"dotnet\"\ndevelopment = true\n",
+        )
+        .write_file(
+            "tests/fixtures/minors/Minors.csproj",
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><Version>0.1.0</Version></PropertyGroup></Project>\n",
+        );
+
+    let outcome = Initializer::run(&fixture.reman(), &create_options(&[], &[])).unwrap();
+
+    assert_eq!(
+        outcome
+            .edits
+            .read(Path::new("tests/fixtures/minors/reman.toml"))
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        outcome.report,
+        "No [project] (development only), review: dotnet/Minors\n"
+    );
+}
