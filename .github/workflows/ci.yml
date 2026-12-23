@@ -48,7 +48,7 @@ jobs:
         with:
           tool: cargo-nextest
       - name: typeport
-        run: cargo install typeport-cli --version 0.2.0 --locked
+        run: cargo install typeport-cli --version 0.6.0 --locked
       - name: Build
         run: cargo build --workspace --all-targets --all-features
       - name: Clippy

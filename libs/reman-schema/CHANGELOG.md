@@ -1,5 +1,11 @@
 # reman-schema
 
+## 1.3.0 · 2026-12-23
+
+### Minor changes
+
+- reman and its workers use typeport 0.6. The protocols are unchanged, so workers built with reman 1.2 keep working. Crates that use typeport's `duplex` and `typecast` crates together with reman's need 0.6 of them. The generated `attach_dispatch` functions take the dispatch as `&Rc<T>` instead of `Rc<T>`.
+
 ## 1.2.0 · 2026-12-15
 
 ### Patch changes

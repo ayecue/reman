@@ -390,9 +390,9 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "duplex-core"
-version = "0.2.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ea4e45330147ba382a7f776a6c1d3fe6a7c3763728811984e187eee44cb8a42"
+checksum = "c4bdb8ab0da31d57f747a59821896929d373491b995eb798cf2aa099e488daa1"
 dependencies = [
  "duplex-scheduler",
  "futures-channel",
@@ -408,9 +408,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-driver-process"
-version = "0.2.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46d4ca250319e0a84a5a3c19ec38713dd7337058e42921ad5412cc04f1a738ca"
+checksum = "0cfa9baee571a2f8489d2e36dc9cc242a45b51f23315019c39610dd507f56766"
 dependencies = [
  "duplex-core",
  "duplex-driver-stream",
@@ -423,9 +423,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-driver-stream"
-version = "0.2.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "edfb00a4ced23125290d4d6f4fdbb3df36830388deb652bbd23318176740b485"
+checksum = "f17d31356d6fa8f919abf810934748ea01931479755e41e942bf18839857a5e1"
 dependencies = [
  "duplex-core",
  "duplex-scheduler",
@@ -439,18 +439,18 @@ dependencies = [
 
 [[package]]
 name = "duplex-scheduler"
-version = "0.2.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "757d5d19d3fc65e8a2b0039327aa4388825774acb372e4b00e613e2f7687dd33"
+checksum = "eea3e262ee9d8a897bd255ca86742a1aa15eb964650f488e2bc4eb3d3c2ddbea"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "duplex-tokio"
-version = "0.2.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "233c573d44651888c773df0b7616296727fcba4142a85c868d47d02ac5d4bf03"
+checksum = "ccbf5e5015f8dbec46a7c666b9885a2cacccbc96d41bd0d68625d8c5dff3dfcc"
 dependencies = [
  "fastrand",
  "thiserror",
@@ -1960,7 +1960,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "reman-cli"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1973,7 +1973,7 @@ dependencies = [
 
 [[package]]
 name = "reman-cli-test"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "reman-cli",
  "reman-git",
@@ -1986,7 +1986,7 @@ dependencies = [
 
 [[package]]
 name = "reman-core"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "duplex-core",
@@ -2015,7 +2015,7 @@ dependencies = [
 
 [[package]]
 name = "reman-dotnet"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "reman-es-dotnet",
  "reman-pm-dotnet",
@@ -2028,7 +2028,7 @@ dependencies = [
 
 [[package]]
 name = "reman-es-core"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "globset",
@@ -2040,7 +2040,7 @@ dependencies = [
 
 [[package]]
 name = "reman-es-dotnet"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "regex",
@@ -2050,7 +2050,7 @@ dependencies = [
 
 [[package]]
 name = "reman-es-rust"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "indexmap",
@@ -2063,7 +2063,7 @@ dependencies = [
 
 [[package]]
 name = "reman-es-typescript"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "jsonc-parser",
@@ -2073,7 +2073,7 @@ dependencies = [
 
 [[package]]
 name = "reman-git"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "reman-protocol-client",
  "reman-vcs-git",
@@ -2085,7 +2085,7 @@ dependencies = [
 
 [[package]]
 name = "reman-github"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "reman-host-github",
  "reman-protocol-client",
@@ -2096,7 +2096,7 @@ dependencies = [
 
 [[package]]
 name = "reman-host-core"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "reman-http",
@@ -2104,7 +2104,7 @@ dependencies = [
 
 [[package]]
 name = "reman-host-github"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "reman-host-core",
@@ -2115,7 +2115,7 @@ dependencies = [
 
 [[package]]
 name = "reman-http"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "jiff",
@@ -2126,7 +2126,7 @@ dependencies = [
 
 [[package]]
 name = "reman-pm-cargo"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "cargo-lock",
@@ -2146,7 +2146,7 @@ dependencies = [
 
 [[package]]
 name = "reman-pm-core"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "reman-es-core",
@@ -2156,7 +2156,7 @@ dependencies = [
 
 [[package]]
 name = "reman-pm-dotnet"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "reman-core",
@@ -2171,7 +2171,7 @@ dependencies = [
 
 [[package]]
 name = "reman-pm-npm"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "reman-core",
@@ -2187,7 +2187,7 @@ dependencies = [
 
 [[package]]
 name = "reman-pm-pnpm"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "reman-core",
@@ -2202,7 +2202,7 @@ dependencies = [
 
 [[package]]
 name = "reman-protocol-client"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "duplex-core",
  "reman-schema",
@@ -2213,7 +2213,7 @@ dependencies = [
 
 [[package]]
 name = "reman-protocol-provider"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "duplex-core",
@@ -2227,7 +2227,7 @@ dependencies = [
 
 [[package]]
 name = "reman-rust"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "reman-es-rust",
  "reman-pm-cargo",
@@ -2239,7 +2239,7 @@ dependencies = [
 
 [[package]]
 name = "reman-schema"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "reman-es-core",
  "typecast-binary",
@@ -2249,7 +2249,7 @@ dependencies = [
 
 [[package]]
 name = "reman-test-support"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "indexmap",
@@ -2272,7 +2272,7 @@ dependencies = [
 
 [[package]]
 name = "reman-test-worker"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "duplex-core",
@@ -2296,7 +2296,7 @@ dependencies = [
 
 [[package]]
 name = "reman-typescript"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "duplex-core",
  "duplex-driver-process",
@@ -2318,14 +2318,14 @@ dependencies = [
 
 [[package]]
 name = "reman-vcs-core"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
 ]
 
 [[package]]
 name = "reman-vcs-git"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "gix",
@@ -2335,7 +2335,7 @@ dependencies = [
 
 [[package]]
 name = "reman-worker"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "duplex-core",
@@ -2355,7 +2355,7 @@ dependencies = [
 
 [[package]]
 name = "reman-worker-manager"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "duplex-core",
@@ -2376,7 +2376,7 @@ dependencies = [
 
 [[package]]
 name = "reman-worker-test-support"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "duplex-core",
@@ -2858,10 +2858,11 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "typecast-binary"
-version = "0.2.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "669c5a8b317735952cd2ffd714fa80e98d92b583046e76191b9cf1f68827fae5"
+checksum = "1f0b8f8fc53239e85a6b8a68286ed3bf1c9a47f671335cf0402dc255ebb27ce3"
 dependencies = [
+ "simdutf8",
  "thiserror",
  "typecast-core",
  "typedef-core",
@@ -2869,9 +2870,9 @@ dependencies = [
 
 [[package]]
 name = "typecast-core"
-version = "0.2.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "918c673eb6a308cc425b6f386847a3706dd6b6e18c3e932d79607583b2ae461c"
+checksum = "a9c39aa0b86f1844a28260a2f05e071395373384d22abb3bbfd2d95da09e21c2"
 dependencies = [
  "thiserror",
  "typedef-core",
@@ -2879,18 +2880,18 @@ dependencies = [
 
 [[package]]
 name = "typecast-stream"
-version = "0.2.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "43f813d18159e72b27157fce6c7aec3fa6074468d34d4891cdbf5013f53c4146"
+checksum = "cae2c7e9c1a384c6893cb7c82d79a9b6701fd9c2894ac83bc2a1fabe1697f73f"
 dependencies = [
  "typecast-core",
 ]
 
 [[package]]
 name = "typedef-core"
-version = "0.2.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2308aa9f051c9cc6ea5287558da32fa2614e3f21fa447c1c6453e19ea8f9395"
+checksum = "0c4eced623c29a093c86da3bf5adf27ee9d550e9a095141d8a4f803eb6ad0f25"
 dependencies = [
  "thiserror",
 ]

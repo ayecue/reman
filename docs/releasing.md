@@ -145,7 +145,7 @@ reman's steps:
 1. **Depend on the published typeport.** Done: the root `Cargo.toml` has no `[patch.crates-io]`, and `Cargo.lock`
    takes `duplex-core`, `duplex-driver-stream`, `typecast-binary`, `typecast-core` and `typedef-core` from crates.io.
    The `histories` and `bindings` lint tasks run the `typeport` command
-   (`cargo install typeport-cli --version 0.2.0 --locked`). Check at the commit to publish (`cargo reman check`,
+   (`cargo install typeport-cli --version 0.6.0 --locked`). Check at the commit to publish (`cargo reman check`,
    `cargo reman lint`, `cargo reman test`, `cargo package --workspace --exclude reman-test-worker`).
 2. **Tokens.** `.env` (ignored by git) lists the variables of [`.env.example`](../.env.example); fill in:
    - `CARGO_REGISTRY_TOKEN`: a crates.io API token with the scopes `publish-new` and `publish-update`;
