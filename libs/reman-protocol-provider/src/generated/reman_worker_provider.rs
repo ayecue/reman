@@ -105,28 +105,32 @@ impl Encode<Binary> for DescribeResponse {
 }
 
 impl Decode<Binary> for DescribeResponse {
+    #[allow(
+        clippy::similar_names,
+        reason = "bindings preserve the schema's field names"
+    )]
     fn decode(reader: &mut BinaryReader<'_>) -> Result<Self, typecast_binary::Error> {
-        let protocols: Vec<ProtocolVersion> = Decode::<Binary>::decode(reader)?;
-        let ecosystems: Vec<reman_schema::reman::EcosystemDescription> = Decode::<
+        let field_protocols: Vec<ProtocolVersion> = Decode::<Binary>::decode(reader)?;
+        let field_ecosystems: Vec<reman_schema::reman::EcosystemDescription> = Decode::<
             Binary,
         >::decode(reader)?;
-        let package_managers: Vec<reman_schema::reman::PackageManagerDescription> = Decode::<
+        let field_package_managers: Vec<
+            reman_schema::reman::PackageManagerDescription,
+        > = Decode::<Binary>::decode(reader)?;
+        let field_registries: Vec<reman_schema::reman::RegistryDescription> = Decode::<
             Binary,
         >::decode(reader)?;
-        let registries: Vec<reman_schema::reman::RegistryDescription> = Decode::<
-            Binary,
-        >::decode(reader)?;
-        let version_controls: Vec<String> = Decode::<Binary>::decode(reader)?;
-        let hosts: Vec<reman_schema::reman::HostDescription> = Decode::<
+        let field_version_controls: Vec<String> = Decode::<Binary>::decode(reader)?;
+        let field_hosts: Vec<reman_schema::reman::HostDescription> = Decode::<
             Binary,
         >::decode(reader)?;
         Ok(Self {
-            protocols,
-            ecosystems,
-            package_managers,
-            registries,
-            version_controls,
-            hosts,
+            protocols: field_protocols,
+            ecosystems: field_ecosystems,
+            package_managers: field_package_managers,
+            registries: field_registries,
+            version_controls: field_version_controls,
+            hosts: field_hosts,
         })
     }
 }
@@ -151,32 +155,38 @@ pub struct DescribeResponseRef<'a> {
 }
 
 impl<'a> BorrowDecode<'a, Binary> for DescribeResponseRef<'a> {
+    #[allow(
+        clippy::similar_names,
+        reason = "bindings preserve the schema's field names"
+    )]
     fn decode_ref(
         reader: &mut BinaryReader<'a>,
     ) -> Result<Self, typecast_binary::Error> {
-        let protocols: Vec<ProtocolVersionRef<'a>> = BorrowDecode::<
+        let field_protocols: Vec<ProtocolVersionRef<'a>> = BorrowDecode::<
             Binary,
         >::decode_ref(reader)?;
-        let ecosystems: Vec<reman_schema::reman::EcosystemDescriptionRef<'a>> = BorrowDecode::<
+        let field_ecosystems: Vec<reman_schema::reman::EcosystemDescriptionRef<'a>> = BorrowDecode::<
             Binary,
         >::decode_ref(reader)?;
-        let package_managers: Vec<
+        let field_package_managers: Vec<
             reman_schema::reman::PackageManagerDescriptionRef<'a>,
         > = BorrowDecode::<Binary>::decode_ref(reader)?;
-        let registries: Vec<reman_schema::reman::RegistryDescriptionRef<'a>> = BorrowDecode::<
+        let field_registries: Vec<reman_schema::reman::RegistryDescriptionRef<'a>> = BorrowDecode::<
             Binary,
         >::decode_ref(reader)?;
-        let version_controls: Vec<&'a str> = BorrowDecode::<Binary>::decode_ref(reader)?;
-        let hosts: Vec<reman_schema::reman::HostDescriptionRef<'a>> = BorrowDecode::<
+        let field_version_controls: Vec<&'a str> = BorrowDecode::<
+            Binary,
+        >::decode_ref(reader)?;
+        let field_hosts: Vec<reman_schema::reman::HostDescriptionRef<'a>> = BorrowDecode::<
             Binary,
         >::decode_ref(reader)?;
         Ok(Self {
-            protocols,
-            ecosystems,
-            package_managers,
-            registries,
-            version_controls,
-            hosts,
+            protocols: field_protocols,
+            ecosystems: field_ecosystems,
+            package_managers: field_package_managers,
+            registries: field_registries,
+            version_controls: field_version_controls,
+            hosts: field_hosts,
         })
     }
     fn decode_ref_with_validation(
@@ -187,36 +197,40 @@ impl<'a> BorrowDecode<'a, Binary> for DescribeResponseRef<'a> {
     }
 }
 
-impl<'a> DescribeResponseRef<'a> {
+impl DescribeResponseRef<'_> {
     #[must_use]
     pub fn into_owned(self) -> DescribeResponse {
         DescribeResponse {
             protocols: self
                 .protocols
                 .into_iter()
-                .map(|item| item.into_owned())
+                .map(ProtocolVersionRef::into_owned)
                 .collect(),
             ecosystems: self
                 .ecosystems
                 .into_iter()
-                .map(|item| item.into_owned())
+                .map(reman_schema::reman::EcosystemDescriptionRef::into_owned)
                 .collect(),
             package_managers: self
                 .package_managers
                 .into_iter()
-                .map(|item| item.into_owned())
+                .map(reman_schema::reman::PackageManagerDescriptionRef::into_owned)
                 .collect(),
             registries: self
                 .registries
                 .into_iter()
-                .map(|item| item.into_owned())
+                .map(reman_schema::reman::RegistryDescriptionRef::into_owned)
                 .collect(),
             version_controls: self
                 .version_controls
                 .into_iter()
                 .map(String::from)
                 .collect(),
-            hosts: self.hosts.into_iter().map(|item| item.into_owned()).collect(),
+            hosts: self
+                .hosts
+                .into_iter()
+                .map(reman_schema::reman::HostDescriptionRef::into_owned)
+                .collect(),
         }
     }
 }
@@ -284,11 +298,19 @@ impl Encode<Binary> for ProtocolVersion {
 }
 
 impl Decode<Binary> for ProtocolVersion {
+    #[allow(
+        clippy::similar_names,
+        reason = "bindings preserve the schema's field names"
+    )]
     fn decode(reader: &mut BinaryReader<'_>) -> Result<Self, typecast_binary::Error> {
-        let name: String = Decode::<Binary>::decode(reader)?;
-        let major: u16 = Decode::<Binary>::decode(reader)?;
-        let minor: u16 = Decode::<Binary>::decode(reader)?;
-        Ok(Self { name, major, minor })
+        let field_name: String = Decode::<Binary>::decode(reader)?;
+        let field_major: u16 = Decode::<Binary>::decode(reader)?;
+        let field_minor: u16 = Decode::<Binary>::decode(reader)?;
+        Ok(Self {
+            name: field_name,
+            major: field_major,
+            minor: field_minor,
+        })
     }
 }
 
@@ -309,13 +331,21 @@ pub struct ProtocolVersionRef<'a> {
 }
 
 impl<'a> BorrowDecode<'a, Binary> for ProtocolVersionRef<'a> {
+    #[allow(
+        clippy::similar_names,
+        reason = "bindings preserve the schema's field names"
+    )]
     fn decode_ref(
         reader: &mut BinaryReader<'a>,
     ) -> Result<Self, typecast_binary::Error> {
-        let name: &'a str = BorrowDecode::<Binary>::decode_ref(reader)?;
-        let major: u16 = BorrowDecode::<Binary>::decode_ref(reader)?;
-        let minor: u16 = BorrowDecode::<Binary>::decode_ref(reader)?;
-        Ok(Self { name, major, minor })
+        let field_name: &'a str = BorrowDecode::<Binary>::decode_ref(reader)?;
+        let field_major: u16 = BorrowDecode::<Binary>::decode_ref(reader)?;
+        let field_minor: u16 = BorrowDecode::<Binary>::decode_ref(reader)?;
+        Ok(Self {
+            name: field_name,
+            major: field_major,
+            minor: field_minor,
+        })
     }
     fn decode_ref_with_validation(
         reader: &mut BinaryReader<'a>,
@@ -325,7 +355,7 @@ impl<'a> BorrowDecode<'a, Binary> for ProtocolVersionRef<'a> {
     }
 }
 
-impl<'a> ProtocolVersionRef<'a> {
+impl ProtocolVersionRef<'_> {
     #[must_use]
     pub fn into_owned(self) -> ProtocolVersion {
         ProtocolVersion {
@@ -354,7 +384,7 @@ impl Metadata for Failure {
 impl AsValueRef for Failure {
     fn as_value_ref(&self) -> ValueRef<'_> {
         match self {
-            Self::Error { message } => {
+            Self::Error { message: field_message } => {
                 ValueRef::Variant {
                     name: "Error",
                     tags: &[],
@@ -364,7 +394,7 @@ impl AsValueRef for Failure {
                             tags: &[],
                         },
                     ],
-                    values: vec![AsValueRef::as_value_ref(message)],
+                    values: vec![AsValueRef::as_value_ref(field_message)],
                 }
             }
         }
@@ -374,9 +404,9 @@ impl AsValueRef for Failure {
 impl Encode<Binary> for Failure {
     fn encode(&self, writer: &mut BinaryWriter) -> Result<(), typecast_binary::Error> {
         match self {
-            Self::Error { message } => {
+            Self::Error { message: field_message } => {
                 writer.write_u32(0);
-                Encode::<Binary>::encode(message, writer)?;
+                Encode::<Binary>::encode(field_message, writer)?;
             }
         }
         Ok(())
@@ -388,8 +418,10 @@ impl Decode<Binary> for Failure {
         Ok(
             match reader.read_u32()? {
                 0 => {
-                    let message: String = Decode::<Binary>::decode(reader)?;
-                    Self::Error { message }
+                    let field_message: String = Decode::<Binary>::decode(reader)?;
+                    Self::Error {
+                        message: field_message,
+                    }
                 }
                 index => {
                     return Err(
@@ -425,8 +457,12 @@ impl<'a> BorrowDecode<'a, Binary> for FailureRef<'a> {
         Ok(
             match reader.read_u32()? {
                 0 => {
-                    let message: &'a str = BorrowDecode::<Binary>::decode_ref(reader)?;
-                    Self::Error { message }
+                    let field_message: &'a str = BorrowDecode::<
+                        Binary,
+                    >::decode_ref(reader)?;
+                    Self::Error {
+                        message: field_message,
+                    }
                 }
                 index => {
                     return Err(
@@ -447,13 +483,13 @@ impl<'a> BorrowDecode<'a, Binary> for FailureRef<'a> {
     }
 }
 
-impl<'a> FailureRef<'a> {
+impl FailureRef<'_> {
     #[must_use]
     pub fn into_owned(self) -> Failure {
         match self {
-            Self::Error { message } => {
+            Self::Error { message: field_message } => {
                 Failure::Error {
-                    message: String::from(message),
+                    message: String::from(field_message),
                 }
             }
         }
@@ -476,11 +512,11 @@ impl Metadata for RemanWorker {
 
 impl Protocol for RemanWorker {
     const CHANNEL: &'static str = "reman-worker";
-    const CHANNEL_ID: u32 = 411444193;
+    const CHANNEL_ID: u32 = 411_444_193;
     const VERSION: Version = Version { major: 1, minor: 0 };
     const VERSIONS: &'static [VersionInfo] = &[
         VersionInfo {
-            fingerprint: 1267917115,
+            fingerprint: 1_267_917_115,
             status: VersionStatus::Current,
         },
     ];
@@ -490,7 +526,7 @@ impl Protocol for RemanWorker {
             health_check: None,
             stream_window: None,
             timeout: None,
-            max_message: Some(67108864),
+            max_message: Some(67_108_864),
         },
     ];
     const HANDSHAKE: bool = false;
@@ -586,7 +622,7 @@ impl Message for Describe {
     const SINCE: u16 = 0;
     const TIMEOUT: Option<Duration> = Some(Duration::from_millis(30000));
     const REQUIREMENTS: &'static MessageRequirementTable = &MessageRequirementTable {
-        limit: 67108864,
+        limit: 67_108_864,
         message_item_size: None,
         response_item_size: None,
         message_items: Validation::Any,
@@ -632,7 +668,7 @@ pub trait WorkerRouter: 'static {
 
 pub fn attach_dispatch<D: Driver, T: Dispatch, C: Codec>(
     channel: &Channel<Worker, D, C>,
-    dispatch: Rc<T>,
+    dispatch: &Rc<T>,
 )
 where
     Describe: Message<
@@ -641,7 +677,7 @@ where
         > + InboundMessage<C>,
 {
     {
-        let dispatch = Rc::clone(&dispatch);
+        let dispatch = Rc::clone(dispatch);
         channel
             .handle(move |message: Describe, responder, next| {
                 Rc::clone(&dispatch).dispatch_message(message, responder, next);
@@ -649,6 +685,10 @@ where
     }
 }
 
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "every message is sent by reference, whatever its size"
+)]
 pub trait WorkerChannel {}
 
 impl<D: Driver, C: Codec> WorkerChannel for Channel<Worker, D, C> {}

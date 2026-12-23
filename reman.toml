@@ -16,7 +16,7 @@ skip = ["tests/**", "README.md"]
 [workspace]
 language = "rust"
 
-# `typeport` is the command of the crate typeport-cli: `cargo install typeport-cli --version 0.2.0 --locked`.
+# `typeport` is the command of the crate typeport-cli: `cargo install typeport-cli --version 0.6.0 --locked`.
 [tasks.histories]
 suite = "lint"
 run = "typeport check --root schemas schemas/* protocols/*"
