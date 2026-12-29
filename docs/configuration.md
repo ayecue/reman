@@ -97,8 +97,6 @@ and the tasks' `--since` without `REV` also use that release; without a committe
 `--base REV` selects another base for change-file coverage, such as the branch a pull request merges into; a project's
 last release stays its base when it follows `REV`. The diff includes uncommitted and untracked files. In
 [pull-request versioning](#pull-request-versioning), `--base` checks the version raise of the pull request.
-`--since REV`, the name of `--base` in reman 0.1, still works but warns: it is deprecated and will be removed in
-reman 2.0.
 
 - A file belongs to the innermost package containing it, or to packages that
   read its folder.
