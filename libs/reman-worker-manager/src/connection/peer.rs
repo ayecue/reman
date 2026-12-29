@@ -1,8 +1,8 @@
 use std::cell::OnceCell;
 use std::fmt::Debug;
 
-use duplex_core::{Channel, ChannelOptions, Peer, ProtocolCodec, Transport};
-use duplex_driver_stream::StreamDriver;
+use duplex_client::{Client, ClientChannel, ClientCodec, ConnectError};
+use duplex_core::{ClientSide, Peer};
 use reman_protocol_client::{
     ecosystem_client, host_client, package_manager_client, registry_client, vcs_client,
 };
@@ -10,23 +10,26 @@ use typecast_binary::Binary;
 
 use super::super::credential::{CredentialScope, RequestRouter};
 use super::super::kind::WorkerKind;
+use super::WorkerDriver;
 use super::channel_set::ChannelSet;
 use super::response::WorkerFailure;
 
-pub trait KindPeer: Peer<Protocol: ProtocolCodec<Binary>> + Sized + 'static {
+pub trait KindPeer:
+    Peer<Side = ClientSide, Protocol: ClientCodec<Binary>> + Sized + 'static
+{
     const KIND: WorkerKind;
     type Failure: Debug + Send + 'static;
 
-    fn find_channel(channels: &ChannelSet) -> &OnceCell<Channel<Self, StreamDriver>>;
+    fn find_channel(channels: &ChannelSet) -> &OnceCell<ClientChannel<Self, WorkerDriver>>;
 
     fn open(
-        transport: &Transport<StreamDriver>,
+        client: Client<Self, WorkerDriver>,
         root: &str,
-    ) -> Result<Channel<Self, StreamDriver>, duplex_core::Error>;
+    ) -> Result<ClientChannel<Self, WorkerDriver>, ConnectError>;
 
     fn convert_failure(failure: Self::Failure) -> WorkerFailure;
 
-    fn attach_router(_channel: &Channel<Self, StreamDriver>, _scope: CredentialScope) {}
+    fn attach_router(_client: &mut Client<Self, WorkerDriver>, _scope: CredentialScope) {}
 }
 
 macro_rules! kind_peer {
@@ -36,15 +39,15 @@ macro_rules! kind_peer {
 
             const KIND: WorkerKind = WorkerKind::$kind;
 
-            fn find_channel(channels: &ChannelSet) -> &OnceCell<Channel<Self, StreamDriver>> {
+            fn find_channel(channels: &ChannelSet) -> &OnceCell<ClientChannel<Self, WorkerDriver>> {
                 &channels.$field
             }
 
             fn open(
-                transport: &Transport<StreamDriver>,
+                client: Client<Self, WorkerDriver>,
                 $root: &str,
-            ) -> Result<Channel<Self, StreamDriver>, duplex_core::Error> {
-                Channel::open(transport, ChannelOptions::default(), &$session)
+            ) -> Result<ClientChannel<Self, WorkerDriver>, ConnectError> {
+                client.open(&$session)
             }
 
             fn convert_failure(failure: Self::Failure) -> WorkerFailure {
@@ -55,8 +58,8 @@ macro_rules! kind_peer {
             }
 
             $(
-                fn attach_router(channel: &Channel<Self, StreamDriver>, scope: CredentialScope) {
-                    <RequestRouter as $router>::attach(RequestRouter::new(scope), channel);
+                fn attach_router(client: &mut Client<Self, WorkerDriver>, scope: CredentialScope) {
+                    <RequestRouter as $router>::attach(RequestRouter::new(scope), client);
                 }
             )?
         }

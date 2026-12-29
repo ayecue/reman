@@ -19,6 +19,7 @@ reman-protocol-client.workspace = true
 reman-schema.workspace = true
 reman-worker-manager.workspace = true
 anyhow.workspace = true
+duplex-channel.workspace = true
 duplex-core.workspace = true
 gray_matter.workspace = true
 indexmap.workspace = true

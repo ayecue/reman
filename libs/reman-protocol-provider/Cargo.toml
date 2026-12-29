@@ -21,9 +21,11 @@ host = []
 [dependencies]
 reman-schema.workspace = true
 anyhow.workspace = true
+duplex-channel = { workspace = true, features = ["handler"] }
 duplex-core.workspace = true
-duplex-driver-process = { workspace = true, features = ["worker"] }
+duplex-provider.workspace = true
 duplex-tokio.workspace = true
+duplex-transport.workspace = true
 typecast-binary.workspace = true
 typecast-core.workspace = true
 typedef-core.workspace = true

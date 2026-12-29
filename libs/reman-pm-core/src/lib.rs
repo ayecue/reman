@@ -28,9 +28,7 @@ pub struct PublishRequest<'a> {
     pub packages: Vec<PublishPackage<'a>>,
     /// Absolute.
     pub output: &'a Path,
-    /// `None` indicates `reman-package-manager` 1.0, which has no authentication field; the package manager decides
-    /// from its own environment.
-    pub authentication: Option<PublishAuthentication>,
+    pub authentication: PublishAuthentication,
 }
 
 /// A CI identity attests the packages uploaded by the commands.

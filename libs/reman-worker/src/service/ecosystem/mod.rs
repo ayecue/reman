@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context;
-use duplex_core::{NextMessage, PendingConnection, Responder, StreamResponder};
-use duplex_driver_process::HandlerThread;
+use duplex_channel::{HandlerThread, NextMessage, Responder, StreamResponder};
+use duplex_provider::PendingConnection;
 use reman_es_core::Ecosystem;
 use reman_protocol_provider::ecosystem_provider::{
     CheckOptions, CheckOptionsResponse, CreateLockCommand, CreateLockCommandResponse,

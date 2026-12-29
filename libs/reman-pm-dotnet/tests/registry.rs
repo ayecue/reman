@@ -73,10 +73,10 @@ fn should_pack_the_packable_project_and_push_it_with_the_key_by_name() {
             },
         ],
         output: Path::new("/tmp/out"),
-        authentication: Some(PublishAuthentication {
+        authentication: PublishAuthentication {
             uses_token: true,
             uses_identity: false,
-        }),
+        },
     };
     let plan = DotnetPublication::create_plan(&request, &[]).unwrap();
     let nupkg = request.output.join("Typeport.Core.1.0.0.nupkg");
@@ -118,10 +118,10 @@ fn should_refuse_a_package_whose_project_packs_another_id_or_several_projects() 
                 file: None,
             }],
             output: Path::new("/tmp/out"),
-            authentication: Some(PublishAuthentication {
+            authentication: PublishAuthentication {
                 uses_token: true,
                 uses_identity: false,
-            }),
+            },
         };
 
         DotnetPublication::create_plan(&request, &[])

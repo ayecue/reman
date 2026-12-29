@@ -9,9 +9,9 @@ fn should_serve_rust_cargo_and_crates_io() {
     assert_eq!(
         worker.list_protocols(),
         [
-            "reman-ecosystem 1.0",
-            "reman-package-manager 1.1",
-            "reman-registry 1.0"
+            "reman-ecosystem 2.0",
+            "reman-package-manager 2.0",
+            "reman-registry 2.0"
         ]
     );
 

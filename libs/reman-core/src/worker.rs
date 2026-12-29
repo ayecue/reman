@@ -2,7 +2,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use anyhow::Result;
-use duplex_core::{Message, OutboundMessage, StreamResponse, ValueResponse};
+use duplex_channel::{Exchange, OutboundMessage, PendingResponse, ResponseStream};
+use duplex_core::Message;
 use reman_http::RetryNotice;
 use reman_worker_manager::{KindPeer, WorkerKind, WorkerManager};
 use typecast_binary::Binary;
@@ -40,7 +41,7 @@ impl WorkerHandle {
     where
         P: KindPeer,
         M: OutboundMessage<Binary>
-            + Message<Sender = P, Exchange = ValueResponse<T, P::Failure>>
+            + Message<Sender = P, Exchange: Exchange<Handle = PendingResponse<T, P::Failure>>>
             + Send
             + 'static,
         T: Clone + Send + 'static,
@@ -52,7 +53,7 @@ impl WorkerHandle {
     where
         P: KindPeer,
         M: OutboundMessage<Binary>
-            + Message<Sender = P, Exchange = ValueResponse<T, P::Failure>>
+            + Message<Sender = P, Exchange: Exchange<Handle = PendingResponse<T, P::Failure>>>
             + Send
             + 'static,
         T: Send + 'static,
@@ -64,7 +65,7 @@ impl WorkerHandle {
     where
         P: KindPeer,
         M: OutboundMessage<Binary>
-            + Message<Sender = P, Exchange = StreamResponse<(), (), I, P::Failure>>
+            + Message<Sender = P, Exchange: Exchange<Handle = ResponseStream<(), (), I, P::Failure>>>
             + Send
             + 'static,
         I: Send + 'static,
@@ -77,7 +78,7 @@ impl WorkerHandle {
     where
         P: KindPeer,
         M: OutboundMessage<Binary>
-            + Message<Sender = P, Exchange = StreamResponse<(), (), I, P::Failure>>
+            + Message<Sender = P, Exchange: Exchange<Handle = ResponseStream<(), (), I, P::Failure>>>
             + Send
             + 'static,
         I: Send + 'static,
@@ -96,7 +97,7 @@ impl WorkerHandle {
     where
         P: KindPeer,
         M: OutboundMessage<Binary>
-            + Message<Sender = P, Exchange = StreamResponse<(), (), I, P::Failure>>
+            + Message<Sender = P, Exchange: Exchange<Handle = ResponseStream<(), (), I, P::Failure>>>
             + Send
             + 'static,
         I: Clone + Send + 'static,

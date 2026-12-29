@@ -1,8 +1,11 @@
 use std::fmt::Debug;
 
+use duplex_client_driver_worker::process::{Exit, Process, ProcessError};
 use duplex_core::ErrorCode;
-use duplex_driver_process::{Exit, Process, ProcessError};
 use duplex_tokio::CallError;
+use duplex_transport::Error;
+
+use super::WorkerDriver;
 
 pub(super) enum Response<T, F> {
     Value(T),
@@ -34,7 +37,7 @@ impl CallEnd {
         }
     }
 
-    pub fn new(process: &Process, reason: String) -> Self {
+    pub fn new(process: &Process<WorkerDriver>, reason: String) -> Self {
         CallEnd {
             exit: None,
             reason,
@@ -43,18 +46,18 @@ impl CallEnd {
     }
 
     pub async fn convert<T, F: Debug>(
-        process: &Process,
-        error: duplex_core::Error<F>,
+        process: &Process<WorkerDriver>,
+        error: Error<F>,
     ) -> Response<T, F> {
         match error {
-            duplex_core::Error::Failure(failure) => Response::Failure(failure),
-            duplex_core::Error::Rejection(ErrorCode::Timeout) => Response::Timeout,
+            Error::Failure(failure) => Response::Failure(failure),
+            Error::Rejection(ErrorCode::Timeout) => Response::Timeout,
             error => Response::End(Self::explain(process, error).await),
         }
     }
 
     /// Waits briefly for worker exit after disconnection.
-    pub async fn explain<F: Debug>(process: &Process, error: duplex_core::Error<F>) -> Self {
+    pub async fn explain<F: Debug>(process: &Process<WorkerDriver>, error: Error<F>) -> Self {
         match process.explain(error).await {
             ProcessError::Exit {
                 error,

@@ -4,12 +4,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context;
-use duplex_core::{Channel, NextMessage, PendingConnection, Responder, StreamResponder};
-use duplex_driver_process::HandlerThread;
-use duplex_driver_stream::StreamDriver;
+use duplex_channel::{HandlerThread, NextMessage, Responder, StreamResponder};
+use duplex_provider::PendingConnection;
 use reman_pm_core::PackageManager;
 use reman_protocol_provider::package_manager_provider::{
-    self, CreatePublishPlan, CreatePublishPlanResponse, CreateUpdateCommands,
+    CreatePublishPlan, CreatePublishPlanResponse, CreateUpdateCommands,
     CreateUpdateCommandsResponse, Detect, DetectResponse, Failure, FindWorkspaces, ListLockFiles,
     ListLockFilesResponse, LockFileChanges, LockFilePackages, NamePackageFiles,
     NamePackageFilesResponse, ReadLockChanges, ReadPackages, ReadRegistryPackages,
@@ -25,16 +24,12 @@ use super::set::ServiceSet;
 
 pub struct PackageManagerService {
     thread: HandlerThread<PackageManagerHandler>,
-    channel: Channel<package_manager_provider::Worker, StreamDriver>,
     descriptions: Vec<PackageManagerDescription>,
     root: SessionFolder,
 }
 
 impl PackageManagerService {
-    pub fn new(
-        package_managers: Vec<Arc<dyn PackageManager>>,
-        channel: Channel<package_manager_provider::Worker, StreamDriver>,
-    ) -> anyhow::Result<Self> {
+    pub fn new(package_managers: Vec<Arc<dyn PackageManager>>) -> anyhow::Result<Self> {
         let mut descriptions = Vec::new();
 
         for manager in &package_managers {
@@ -59,7 +54,6 @@ impl PackageManagerService {
 
         Ok(PackageManagerService {
             thread: HandlerThread::start("package managers", move || handler)?,
-            channel,
             descriptions,
             root,
         })
@@ -183,14 +177,8 @@ impl WorkerRouter for PackageManagerService {
         responder: Responder<CreatePublishPlanResponse, Failure>,
         _next: NextMessage<CreatePublishPlan<'static>>,
     ) {
-        let Some(version) = self.channel.version() else {
-            return responder.fail(Failure::Error {
-                message: "the channel has no connection".to_owned(),
-            });
-        };
-
         self.thread.respond(responder, move |handler| {
-            handler.create_publish_plan(message, version.minor)
+            handler.create_publish_plan(message)
         });
     }
 }

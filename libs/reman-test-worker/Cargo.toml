@@ -28,8 +28,13 @@ reman-protocol-provider = { workspace = true, features = ["ecosystem", "package-
 reman-schema.workspace = true
 reman-test-support = { path = "../reman-test-support" }
 reman-worker-manager.workspace = true
+duplex-channel.workspace = true
+duplex-client.workspace = true
+duplex-client-driver-stream.workspace = true
 duplex-core.workspace = true
-duplex-driver-stream.workspace = true
+duplex-provider.workspace = true
+duplex-provider-driver-stream.workspace = true
+duplex-transport.workspace = true
 typecast-binary.workspace = true
 typecast-core.workspace = true
 serde_json.workspace = true

@@ -17,10 +17,13 @@ reman-http.workspace = true
 reman-protocol-client.workspace = true
 reman-schema.workspace = true
 anyhow.workspace = true
+duplex-channel.workspace = true
+duplex-client.workspace = true
+duplex-client-driver-stream.workspace = true
+duplex-client-driver-worker = { workspace = true, features = ["host"] }
 duplex-core.workspace = true
-duplex-driver-process = { workspace = true, features = ["host"] }
-duplex-driver-stream.workspace = true
 duplex-tokio.workspace = true
+duplex-transport.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true

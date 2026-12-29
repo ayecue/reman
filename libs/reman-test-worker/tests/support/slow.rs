@@ -4,8 +4,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::Result;
-use duplex_core::{Channel, ChannelOptions, NextMessage, PendingConnection, Responder};
-use duplex_driver_stream::StreamDriver;
+use duplex_channel::{ChannelOptions, NextMessage, Responder};
+use duplex_provider::{PendingConnection, Provider};
+use duplex_provider_driver_stream::{ProviderStream, StreamDriver};
+use duplex_transport::TransportOptions;
 use reman_es_core::{
     Ecosystem, FileEditor, FileTree, Package, PackageDiscovery, VersionChange, VersionScheme,
 };
@@ -49,13 +51,19 @@ impl StallFake {
                 use ecosystem_provider::WorkerRouter as _;
                 use worker_provider::WorkerRouter as _;
 
-                let transport = StreamDriver::create_named_transport("stdio", reader, writer);
-                let description = Channel::<worker_provider::Worker, _>::new(
-                    &transport,
+                let transport = StreamDriver::prepare_with_name(
+                    ProviderStream,
+                    "stdio",
+                    reader,
+                    writer,
+                    TransportOptions::default(),
+                );
+                let mut description = Provider::<worker_provider::Worker, _>::new(
+                    transport.transport(),
                     ChannelOptions::default(),
                 );
-                let ecosystem = Channel::<ecosystem_provider::Worker, _>::new(
-                    &transport,
+                let mut ecosystem = Provider::<ecosystem_provider::Worker, _>::new(
+                    transport.transport(),
                     ChannelOptions::default(),
                 );
 
@@ -63,7 +71,7 @@ impl StallFake {
                     response: worker_provider::DescribeResponse {
                         protocols: vec![worker_provider::ProtocolVersion {
                             name: "reman-ecosystem".to_owned(),
-                            major: 1,
+                            major: 2,
                             minor: 0,
                         }],
                         ecosystems: Vec::new(),
@@ -73,8 +81,13 @@ impl StallFake {
                         hosts: Vec::new(),
                     },
                 }
-                .attach(&description);
-                StallFake.attach(&ecosystem);
+                .attach(&mut description);
+                StallFake.attach(&mut ecosystem);
+
+                let _description = description.listen().unwrap();
+                let ecosystem = ecosystem.listen().unwrap();
+                let _transport = transport.start().unwrap();
+
                 ecosystem.close_event().await;
             });
         });

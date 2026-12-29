@@ -389,14 +389,201 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
-name = "duplex-core"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c4bdb8ab0da31d57f747a59821896929d373491b995eb798cf2aa099e488daa1"
+name = "duplex-channel"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
 dependencies = [
+ "duplex-core",
  "duplex-scheduler",
+ "duplex-strategy",
+ "duplex-tokio",
+ "duplex-transport",
  "futures-channel",
  "futures-core",
+ "rustc-hash",
+ "slotmap",
+ "thiserror",
+ "tokio",
+ "typecast-binary",
+ "typecast-core",
+ "typecast-stream",
+ "typedef-core",
+]
+
+[[package]]
+name = "duplex-client"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "duplex-channel",
+ "duplex-client-strategy",
+ "duplex-client-strategy-batch",
+ "duplex-core",
+ "duplex-strategy",
+ "duplex-transport",
+ "thiserror",
+ "typecast-binary",
+ "typecast-core",
+]
+
+[[package]]
+name = "duplex-client-driver-stream"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "duplex-core",
+ "duplex-transport",
+ "duplex-transport-stream",
+ "tokio",
+]
+
+[[package]]
+name = "duplex-client-driver-worker"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "duplex-core",
+ "duplex-transport",
+ "duplex-transport-stream",
+ "duplex-transport-worker",
+]
+
+[[package]]
+name = "duplex-client-strategy"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "duplex-core",
+ "duplex-strategy",
+]
+
+[[package]]
+name = "duplex-client-strategy-batch"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "duplex-client-strategy",
+ "duplex-strategy",
+]
+
+[[package]]
+name = "duplex-core"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "typecast-core",
+ "typedef-core",
+]
+
+[[package]]
+name = "duplex-provider"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "duplex-channel",
+ "duplex-core",
+ "duplex-provider-strategy",
+ "duplex-provider-strategy-batch",
+ "duplex-strategy",
+ "duplex-transport",
+ "thiserror",
+ "typecast-binary",
+ "typecast-core",
+ "typedef-core",
+]
+
+[[package]]
+name = "duplex-provider-driver-stream"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "duplex-core",
+ "duplex-provider-tokio",
+ "duplex-tokio",
+ "duplex-transport",
+ "duplex-transport-stream",
+ "tokio",
+]
+
+[[package]]
+name = "duplex-provider-driver-worker"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "duplex-core",
+ "duplex-transport",
+ "duplex-transport-stream",
+ "duplex-transport-worker",
+]
+
+[[package]]
+name = "duplex-provider-strategy"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "duplex-core",
+ "duplex-strategy",
+]
+
+[[package]]
+name = "duplex-provider-strategy-batch"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "duplex-provider-strategy",
+ "duplex-strategy",
+]
+
+[[package]]
+name = "duplex-provider-tokio"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "duplex-tokio",
+ "tokio",
+]
+
+[[package]]
+name = "duplex-scheduler"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "tokio",
+]
+
+[[package]]
+name = "duplex-strategy"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+
+[[package]]
+name = "duplex-strategy-batch"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "duplex-strategy",
+ "rustc-hash",
+]
+
+[[package]]
+name = "duplex-tokio"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "fastrand",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "duplex-transport"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+dependencies = [
+ "duplex-core",
+ "duplex-scheduler",
+ "duplex-strategy",
+ "duplex-strategy-batch",
  "rustc-hash",
  "slotmap",
  "thiserror",
@@ -407,29 +594,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "duplex-driver-process"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0cfa9baee571a2f8489d2e36dc9cc242a45b51f23315019c39610dd507f56766"
-dependencies = [
- "duplex-core",
- "duplex-driver-stream",
- "duplex-tokio",
- "rustix",
- "thiserror",
- "tokio",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "duplex-driver-stream"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f17d31356d6fa8f919abf810934748ea01931479755e41e942bf18839857a5e1"
+name = "duplex-transport-stream"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
 dependencies = [
  "duplex-core",
  "duplex-scheduler",
  "duplex-tokio",
+ "duplex-transport",
  "rustix",
  "tokio",
  "typecast-binary",
@@ -438,23 +610,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "duplex-scheduler"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eea3e262ee9d8a897bd255ca86742a1aa15eb964650f488e2bc4eb3d3c2ddbea"
+name = "duplex-transport-worker"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
 dependencies = [
+ "duplex-core",
+ "duplex-tokio",
+ "duplex-transport",
+ "duplex-transport-stream",
+ "rustix",
  "tokio",
-]
-
-[[package]]
-name = "duplex-tokio"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ccbf5e5015f8dbec46a7c666b9885a2cacccbc96d41bd0d68625d8c5dff3dfcc"
-dependencies = [
- "fastrand",
- "thiserror",
- "tokio",
+ "typecast-stream",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1989,6 +2156,7 @@ name = "reman-core"
 version = "1.3.0"
 dependencies = [
  "anyhow",
+ "duplex-channel",
  "duplex-core",
  "gray_matter",
  "indexmap",
@@ -2204,7 +2372,10 @@ dependencies = [
 name = "reman-protocol-client"
 version = "1.3.0"
 dependencies = [
+ "duplex-channel",
+ "duplex-client",
  "duplex-core",
+ "duplex-transport",
  "reman-schema",
  "typecast-binary",
  "typecast-core",
@@ -2216,9 +2387,11 @@ name = "reman-protocol-provider"
 version = "1.3.0"
 dependencies = [
  "anyhow",
+ "duplex-channel",
  "duplex-core",
- "duplex-driver-process",
+ "duplex-provider",
  "duplex-tokio",
+ "duplex-transport",
  "reman-schema",
  "typecast-binary",
  "typecast-core",
@@ -2275,8 +2448,13 @@ name = "reman-test-worker"
 version = "1.3.0"
 dependencies = [
  "anyhow",
+ "duplex-channel",
+ "duplex-client",
+ "duplex-client-driver-stream",
  "duplex-core",
- "duplex-driver-stream",
+ "duplex-provider",
+ "duplex-provider-driver-stream",
+ "duplex-transport",
  "reman-es-core",
  "reman-host-core",
  "reman-http",
@@ -2298,8 +2476,10 @@ dependencies = [
 name = "reman-typescript"
 version = "1.3.0"
 dependencies = [
- "duplex-core",
- "duplex-driver-process",
+ "duplex-channel",
+ "duplex-client",
+ "duplex-client-driver-stream",
+ "duplex-client-driver-worker",
  "reman-es-core",
  "reman-es-typescript",
  "reman-pm-npm",
@@ -2311,9 +2491,6 @@ dependencies = [
  "reman-worker-test-support",
  "tempfile",
  "tokio",
- "typecast-binary",
- "typecast-core",
- "typedef-core",
 ]
 
 [[package]]
@@ -2338,10 +2515,13 @@ name = "reman-worker"
 version = "1.3.0"
 dependencies = [
  "anyhow",
+ "duplex-channel",
  "duplex-core",
- "duplex-driver-process",
- "duplex-driver-stream",
+ "duplex-provider",
+ "duplex-provider-driver-stream",
+ "duplex-provider-driver-worker",
  "duplex-tokio",
+ "duplex-transport",
  "reman-es-core",
  "reman-host-core",
  "reman-http",
@@ -2358,10 +2538,13 @@ name = "reman-worker-manager"
 version = "1.3.0"
 dependencies = [
  "anyhow",
+ "duplex-channel",
+ "duplex-client",
+ "duplex-client-driver-stream",
+ "duplex-client-driver-worker",
  "duplex-core",
- "duplex-driver-process",
- "duplex-driver-stream",
  "duplex-tokio",
+ "duplex-transport",
  "reman-http",
  "reman-protocol-client",
  "reman-schema",
@@ -2379,6 +2562,7 @@ name = "reman-worker-test-support"
 version = "1.3.0"
 dependencies = [
  "anyhow",
+ "duplex-channel",
  "duplex-core",
  "reman-worker-manager",
  "tempfile",
@@ -2858,9 +3042,8 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "typecast-binary"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1f0b8f8fc53239e85a6b8a68286ed3bf1c9a47f671335cf0402dc255ebb27ce3"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
 dependencies = [
  "simdutf8",
  "thiserror",
@@ -2870,9 +3053,8 @@ dependencies = [
 
 [[package]]
 name = "typecast-core"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a9c39aa0b86f1844a28260a2f05e071395373384d22abb3bbfd2d95da09e21c2"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
 dependencies = [
  "thiserror",
  "typedef-core",
@@ -2880,18 +3062,16 @@ dependencies = [
 
 [[package]]
 name = "typecast-stream"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cae2c7e9c1a384c6893cb7c82d79a9b6701fd9c2894ac83bc2a1fabe1697f73f"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
 dependencies = [
  "typecast-core",
 ]
 
 [[package]]
 name = "typedef-core"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0c4eced623c29a093c86da3bf5adf27ee9d550e9a095141d8a4f803eb6ad0f25"
+version = "1.0.0"
+source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
 dependencies = [
  "thiserror",
 ]

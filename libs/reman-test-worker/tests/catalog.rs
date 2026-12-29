@@ -6,7 +6,7 @@ use crate::support::WorkerFixture;
 fn should_read_a_catalog_it_renders() {
     let catalog = Catalog {
         format: Catalog::FORMAT,
-        workers: vec![WorkerFixture::create_worker("1.0.0", "1.0")],
+        workers: vec![WorkerFixture::create_worker("1.0.0", "2.0")],
     };
 
     assert_eq!(Catalog::parse(&catalog.render().unwrap()).unwrap(), catalog);
@@ -14,7 +14,7 @@ fn should_read_a_catalog_it_renders() {
 
 #[test]
 fn should_refuse_a_catalog_of_another_format_or_with_an_unverifiable_binary() {
-    let worker = WorkerFixture::create_worker("1.0.0", "1.0");
+    let worker = WorkerFixture::create_worker("1.0.0", "2.0");
     let render = |worker: &reman_worker_manager::CatalogWorker, format: u32| {
         Catalog {
             format,
@@ -52,22 +52,22 @@ fn should_refuse_a_catalog_of_another_format_or_with_an_unverifiable_binary() {
 
 #[test]
 fn should_find_a_worker_of_another_protocol_major_or_kind_incompatible() {
-    let mut unknown_kind = WorkerFixture::create_worker("1.0.0", "1.0");
+    let mut unknown_kind = WorkerFixture::create_worker("1.0.0", "2.0");
 
     unknown_kind
         .serves
         .insert("formatter".to_owned(), vec!["prettier".to_owned()]);
 
     assert_eq!(
-        WorkerFixture::create_worker("1.0.0", "1.3").find_incompatibility(),
+        WorkerFixture::create_worker("1.0.0", "2.3").find_incompatibility(),
         None
     );
     assert_eq!(
-        WorkerFixture::create_worker("1.0.0", "2.0")
+        WorkerFixture::create_worker("1.0.0", "3.0")
             .find_incompatibility()
             .unwrap()
             .to_string(),
-        "it speaks reman-ecosystem 2.0, and this reman speaks 1.0"
+        "it speaks reman-ecosystem 3.0, and this reman speaks 2.0"
     );
     assert_eq!(
         unknown_kind.find_incompatibility(),
@@ -135,11 +135,11 @@ fn should_list_a_binary_per_target_under_what_it_describes() {
     assert_eq!(catalog.workers.len(), 1);
     assert_eq!(
         worker.serves,
-        WorkerFixture::create_worker("1.2.0", "1.0").serves
+        WorkerFixture::create_worker("1.2.0", "2.0").serves
     );
     assert_eq!(
         worker.protocols,
-        WorkerFixture::create_worker("1.2.0", "1.0").protocols
+        WorkerFixture::create_worker("1.2.0", "2.0").protocols
     );
     assert_eq!(
         worker.targets["x86_64-pc-windows-msvc"].url,

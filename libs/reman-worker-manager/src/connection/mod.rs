@@ -7,8 +7,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, anyhow};
-use duplex_core::{Message, OutboundMessage, Protocol, StreamResponse, ValueResponse};
-use duplex_driver_process::Process;
+use duplex_channel::{Exchange, OutboundMessage, PendingResponse, ResponseStream};
+use duplex_client_driver_stream::StreamDriver;
+use duplex_client_driver_worker::process::{ClientProcess, Process};
+use duplex_core::{Message, Protocol};
 use reman_protocol_client::worker_client;
 use typecast_binary::Binary;
 
@@ -21,6 +23,8 @@ pub use self::start::{InProcessWorker, WorkerStart};
 use super::credential::CredentialSet;
 use super::description::WorkerDescription;
 use super::exit::ExitDescription;
+
+type WorkerDriver = StreamDriver<ClientProcess>;
 
 /// Dropping the connection stops the worker.
 pub struct WorkerConnection {
@@ -48,7 +52,7 @@ impl WorkerConnection {
         let channel_credentials = credentials.clone();
         let channel_version_refusal = Arc::clone(&version_refusal);
         let thread = start
-            .start(name, root, move |_| {
+            .start(name, root, move || {
                 ChannelSet::new(
                     channel_root,
                     worker,
@@ -83,7 +87,7 @@ impl WorkerConnection {
     where
         P: KindPeer,
         M: OutboundMessage<Binary>
-            + Message<Sender = P, Exchange = ValueResponse<T, P::Failure>>
+            + Message<Sender = P, Exchange: Exchange<Handle = PendingResponse<T, P::Failure>>>
             + Send
             + 'static,
         T: Send + 'static,
@@ -124,7 +128,7 @@ impl WorkerConnection {
     where
         P: KindPeer,
         M: OutboundMessage<Binary>
-            + Message<Sender = P, Exchange = StreamResponse<(), (), I, P::Failure>>
+            + Message<Sender = P, Exchange: Exchange<Handle = ResponseStream<(), (), I, P::Failure>>>
             + Send
             + 'static,
         I: Send + 'static,
@@ -216,7 +220,7 @@ impl WorkerConnection {
 
     fn run<T: Send + 'static, F: Send + 'static, Fut: Future<Output = Response<T, F>> + 'static>(
         &self,
-        job: impl FnOnce(std::rc::Rc<(Process, ChannelSet)>) -> Fut + Send + 'static,
+        job: impl FnOnce(std::rc::Rc<(Process<WorkerDriver>, ChannelSet)>) -> Fut + Send + 'static,
     ) -> Response<T, F> {
         self.thread
             .caller()
@@ -260,9 +264,9 @@ impl WorkerConnection {
 
     /// The worker's handler may still run after its call fails.
     fn stop_after_timeout(&self, problem: &str) -> anyhow::Error {
-        let stop = match self.thread.stop() {
+        let stop = match self.thread.stop(Process::<WorkerDriver>::STOP_GRACE) {
             Ok(_) => "reman stopped it".to_owned(),
-            Err(error) => format!("reman failed to stop it: {error:#}"),
+            Err(error) => format!("reman failed to stop it: {error}"),
         };
 
         anyhow!(

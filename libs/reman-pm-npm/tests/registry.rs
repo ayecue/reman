@@ -72,10 +72,10 @@ fn should_pack_with_the_workspace_package_manager_and_publish_with_a_token_confi
             },
         ],
         output,
-        authentication: Some(PublishAuthentication {
+        authentication: PublishAuthentication {
             uses_token: true,
             uses_identity: false,
-        }),
+        },
     };
     let plan = NpmPublication {
         pack_program: "pnpm",

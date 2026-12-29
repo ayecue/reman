@@ -2,8 +2,7 @@ mod handler;
 
 use std::sync::Arc;
 
-use duplex_core::{NextMessage, Responder, StreamResponder};
-use duplex_driver_process::HandlerThread;
+use duplex_channel::{HandlerThread, NextMessage, Responder, StreamResponder};
 use reman_host_core::Host;
 use reman_protocol_provider::host_provider::{
     self, CreateReleases, CreateReleasesProgress, CreateTags, CreateTagsProgress, Failure,

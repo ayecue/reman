@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use duplex_driver_process::ResponseWriter;
+use duplex_channel::ResponseWriter;
 use reman_host_core::{Host, RemoteRepository};
 use reman_protocol_provider::host_provider::{
     self, CreateReleases, CreateReleasesProgress, CreateTags, CreateTagsProgress, Failure,

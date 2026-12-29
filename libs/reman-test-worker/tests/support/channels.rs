@@ -1,11 +1,14 @@
+use std::any::Any;
 use std::future::Future;
 use std::sync::Arc;
 
-use duplex_core::{
-    Channel, ChannelOptions, NextMessage, Peer, PendingConnection, Responder, ResponseStream,
-    StreamResponder, Transport,
-};
-use duplex_driver_stream::StreamDriver;
+use duplex_channel::{ChannelOptions, NextMessage, Responder, ResponseStream, StreamResponder};
+use duplex_client::{Client, ClientChannel, ClientCodec};
+use duplex_client_driver_stream::ClientStream;
+use duplex_core::{ClientSide, Peer, Protocol, ProviderSide};
+use duplex_provider::{PendingConnection, Provider};
+use duplex_provider_driver_stream::{ProviderStream, StreamDriver};
+use duplex_transport::{Transport, TransportOptions};
 use reman_protocol_provider::{
     ecosystem_provider, host_provider, package_manager_provider, registry_provider, vcs_provider,
     worker_provider,
@@ -16,20 +19,16 @@ use reman_schema::reman::{
 };
 use reman_worker_manager::InProcessWorker;
 use tokio::task::LocalSet;
+use typecast_binary::Binary;
 
 pub struct Connection {
-    pub reman: Transport<StreamDriver>,
-    pub worker: Transport<StreamDriver>,
+    pub reman: Transport<StreamDriver<ClientStream>>,
+    pub worker: Transport<StreamDriver<ProviderStream>>,
 }
 
 /// Dropping it closes all protocol channels.
 pub struct WorkerFake {
-    pub worker: Channel<worker_provider::Worker, StreamDriver>,
-    pub ecosystem: Channel<ecosystem_provider::Worker, StreamDriver>,
-    pub package_manager: Channel<package_manager_provider::Worker, StreamDriver>,
-    pub registry: Channel<registry_provider::Worker, StreamDriver>,
-    pub vcs: Channel<vcs_provider::Worker, StreamDriver>,
-    pub host: Channel<host_provider::Worker, StreamDriver>,
+    _channels: [Box<dyn Any>; 6],
 }
 
 pub struct DescriptionFake {
@@ -62,8 +61,24 @@ impl Connection {
             let (reman_reader, reman_writer) = tokio::io::split(reman_stream);
             let (worker_reader, worker_writer) = tokio::io::split(worker_stream);
             let connection = Connection {
-                reman: StreamDriver::create_named_transport("stdio", reman_reader, reman_writer),
-                worker: StreamDriver::create_named_transport("stdio", worker_reader, worker_writer),
+                reman: StreamDriver::prepare_with_name(
+                    ClientStream,
+                    "stdio",
+                    reman_reader,
+                    reman_writer,
+                    TransportOptions::default(),
+                )
+                .start()
+                .unwrap(),
+                worker: StreamDriver::prepare_with_name(
+                    ProviderStream,
+                    "stdio",
+                    worker_reader,
+                    worker_writer,
+                    TransportOptions::default(),
+                )
+                .start()
+                .unwrap(),
             };
 
             test(connection).await;
@@ -78,35 +93,45 @@ impl Connection {
         use vcs_provider::WorkerRouter as _;
         use worker_provider::WorkerRouter as _;
 
-        let worker = WorkerFake {
-            worker: self.serve(),
-            ecosystem: self.serve(),
-            package_manager: self.serve(),
-            registry: self.serve(),
-            vcs: self.serve(),
-            host: self.serve(),
-        };
+        let mut worker = self.create_provider();
+        let mut ecosystem = self.create_provider();
+        let mut package_manager = self.create_provider();
+        let mut registry = self.create_provider();
+        let mut vcs = self.create_provider();
+        let mut host = self.create_provider();
 
         DescriptionFake {
             response: DescriptionFake::describe_every_protocol(),
         }
-        .attach(&worker.worker);
-        EcosystemFake.attach(&worker.ecosystem);
-        PackageManagerFake.attach(&worker.package_manager);
-        RegistryFake.attach(&worker.registry);
-        VcsFake.attach(&worker.vcs);
-        HostFake.attach(&worker.host);
+        .attach(&mut worker);
+        EcosystemFake.attach(&mut ecosystem);
+        PackageManagerFake.attach(&mut package_manager);
+        RegistryFake.attach(&mut registry);
+        VcsFake.attach(&mut vcs);
+        HostFake.attach(&mut host);
 
-        worker
+        WorkerFake {
+            _channels: [
+                Box::new(worker.listen().unwrap()),
+                Box::new(ecosystem.listen().unwrap()),
+                Box::new(package_manager.listen().unwrap()),
+                Box::new(registry.listen().unwrap()),
+                Box::new(vcs.listen().unwrap()),
+                Box::new(host.listen().unwrap()),
+            ],
+        }
     }
 
-    pub fn open<P>(&self, open_value: &P::OpenPayload) -> Channel<P, StreamDriver>
+    pub fn open<P>(
+        &self,
+        open_value: &<P::Protocol as Protocol>::Open,
+    ) -> ClientChannel<P, StreamDriver<ClientStream>>
     where
-        P: Peer,
-        P::OpenPayload: typecast_core::Encode<typecast_binary::Binary>,
-        P::Protocol: duplex_core::ProtocolCodec<typecast_binary::Binary>,
+        P: Peer<Side = ClientSide, Protocol: ClientCodec<Binary>>,
     {
-        Channel::open(&self.reman, ChannelOptions::default(), open_value).unwrap()
+        Client::new(&self.reman, ChannelOptions::default())
+            .open(open_value)
+            .unwrap()
     }
 
     pub fn respond_with_items<I: 'static, F: 'static>(
@@ -135,12 +160,10 @@ impl Connection {
         items
     }
 
-    fn serve<P>(&self) -> Channel<P, StreamDriver>
-    where
-        P: Peer<OpenPayload = ()>,
-        P::Protocol: duplex_core::ProtocolCodec<typecast_binary::Binary>,
-    {
-        Channel::new(&self.worker, ChannelOptions::default())
+    fn create_provider<P: Peer<Side = ProviderSide>>(
+        &self,
+    ) -> Provider<P, StreamDriver<ProviderStream>> {
+        Provider::new(&self.worker, ChannelOptions::default())
     }
 }
 
@@ -148,7 +171,7 @@ impl DescriptionFake {
     pub fn describe_every_protocol() -> worker_provider::DescribeResponse {
         let version = |name: &str| worker_provider::ProtocolVersion {
             name: name.to_owned(),
-            major: 1,
+            major: 2,
             minor: 0,
         };
 
@@ -189,13 +212,23 @@ impl DescriptionFake {
 
                     return;
                 };
-                let transport = StreamDriver::create_named_transport("stdio", reader, writer);
-                let channel = Channel::<worker_provider::Worker, _>::new(
-                    &transport,
+                let transport = StreamDriver::prepare_with_name(
+                    ProviderStream,
+                    "stdio",
+                    reader,
+                    writer,
+                    TransportOptions::default(),
+                );
+                let mut provider = Provider::<worker_provider::Worker, _>::new(
+                    transport.transport(),
                     ChannelOptions::default(),
                 );
 
-                DescriptionFake { response }.attach(&channel);
+                DescriptionFake { response }.attach(&mut provider);
+
+                let channel = provider.listen().unwrap();
+                let _transport = transport.start().unwrap();
+
                 channel.close_event().await;
             })
         })

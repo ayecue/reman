@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use anyhow::Context;
-use duplex_driver_process::ResponseWriter;
+use duplex_channel::ResponseWriter;
 use reman_http::HttpClient;
 use reman_pm_core::Registry;
 use reman_protocol_provider::registry_provider::{

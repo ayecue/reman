@@ -12,7 +12,10 @@ include.workspace = true
 doctest = false
 [dependencies]
 reman-schema.workspace = true
+duplex-channel.workspace = true
+duplex-client.workspace = true
 duplex-core.workspace = true
+duplex-transport.workspace = true
 typecast-binary.workspace = true
 typecast-core.workspace = true
 typedef-core.workspace = true

@@ -9,9 +9,9 @@ fn should_lock_the_newest_version_whose_protocols_this_reman_speaks() {
     let catalogs = WorkerFixture::create_catalogs(&[(
         "test",
         vec![
-            WorkerFixture::create_worker("1.0.0", "1.0"),
-            WorkerFixture::create_worker("1.2.0", "1.0"),
-            WorkerFixture::create_worker("2.0.0", "2.0"),
+            WorkerFixture::create_worker("1.0.0", "2.0"),
+            WorkerFixture::create_worker("1.2.0", "2.0"),
+            WorkerFixture::create_worker("2.0.0", "3.0"),
         ],
     )]);
 
@@ -31,7 +31,7 @@ fn should_lock_the_newest_version_whose_protocols_this_reman_speaks() {
 fn should_skip_a_worker_without_a_version_this_reman_speaks() {
     let catalogs = WorkerFixture::create_catalogs(&[(
         "test",
-        vec![WorkerFixture::create_worker("2.0.0", "2.0")],
+        vec![WorkerFixture::create_worker("2.0.0", "3.0")],
     )]);
 
     let update = WorkerUpdate::choose(
@@ -46,14 +46,14 @@ fn should_skip_a_worker_without_a_version_this_reman_speaks() {
     assert_eq!(
         update.report,
         [
-            "reman-test-worker: skipped, no version of it in the catalog test suits this reman (reman-test-worker 2.0.0: it speaks reman-ecosystem 2.0, and this reman speaks 1.0)"
+            "reman-test-worker: skipped, no version of it in the catalog test suits this reman (reman-test-worker 2.0.0: it speaks reman-ecosystem 3.0, and this reman speaks 2.0)"
         ]
     );
 }
 
 #[test]
 fn should_refuse_two_catalogs_offering_one_worker_or_one_name_of_a_kind() {
-    let worker = WorkerFixture::create_worker("1.0.0", "1.0");
+    let worker = WorkerFixture::create_worker("1.0.0", "2.0");
     let mut other = worker.clone();
 
     other.name = "other-worker".to_owned();
@@ -82,18 +82,18 @@ fn should_refuse_two_catalogs_offering_one_worker_or_one_name_of_a_kind() {
 
 #[test]
 fn should_update_only_the_named_workers() {
-    let mut other = WorkerFixture::create_worker("1.0.0", "1.0");
+    let mut other = WorkerFixture::create_worker("1.0.0", "2.0");
 
     other.name = "other-worker".to_owned();
     other.serves = BTreeMap::from([("version-control".to_owned(), vec!["svn".to_owned()])]);
-    other.protocols = BTreeMap::from([("reman-vcs".to_owned(), "1.0".to_owned())]);
+    other.protocols = BTreeMap::from([("reman-vcs".to_owned(), "2.0".to_owned())]);
 
     let urls = WorkerFixture::create_urls(&["test"]);
     let previous = WorkerUpdate::choose(
         &urls,
         &WorkerFixture::create_catalogs(&[(
             "test",
-            vec![WorkerFixture::create_worker("1.0.0", "1.0"), other.clone()],
+            vec![WorkerFixture::create_worker("1.0.0", "2.0"), other.clone()],
         )]),
         &WorkerLock::new(),
         &[],
@@ -108,7 +108,7 @@ fn should_update_only_the_named_workers() {
         &urls,
         &WorkerFixture::create_catalogs(&[(
             "test",
-            vec![WorkerFixture::create_worker("1.1.0", "1.0"), newer_other],
+            vec![WorkerFixture::create_worker("1.1.0", "2.0"), newer_other],
         )]),
         &previous,
         &["other-worker".to_owned()],

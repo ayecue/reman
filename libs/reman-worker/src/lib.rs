@@ -2,6 +2,7 @@
 mod client;
 mod service;
 
+use std::any::Any;
 use std::process::ExitCode;
 #[cfg(any(
     feature = "ecosystem",
@@ -15,7 +16,7 @@ use std::sync::Arc;
 use anyhow::Result;
 #[cfg(any(feature = "registry", feature = "host"))]
 use client::RemanClient;
-use duplex_core::{Channel, ChannelOptions, Transport};
+use duplex_channel::ChannelOptions;
 #[cfg(any(
     feature = "ecosystem",
     feature = "package-manager",
@@ -24,8 +25,11 @@ use duplex_core::{Channel, ChannelOptions, Transport};
     feature = "host"
 ))]
 use duplex_core::{Peer, Protocol};
-pub use duplex_driver_process::PanicPolicy;
-use duplex_driver_stream::StreamDriver;
+use duplex_provider::Provider;
+use duplex_provider_driver_stream::StreamDriver;
+pub use duplex_provider_driver_worker::process::PanicPolicy;
+use duplex_provider_driver_worker::process::{self, ProviderProcess};
+use duplex_transport::Transport;
 #[cfg(feature = "ecosystem")]
 use reman_es_core::Ecosystem;
 #[cfg(feature = "host")]
@@ -67,6 +71,8 @@ use service::registry::RegistryService;
 #[cfg(feature = "vcs")]
 use service::vcs::VcsService;
 use tokio::io::{AsyncRead, AsyncWrite};
+
+type WorkerDriver = StreamDriver<ProviderProcess>;
 
 #[derive(Clone, Default)]
 pub struct Worker {
@@ -132,9 +138,9 @@ impl Worker {
 
     /// Standard input and output are reserved for protocol messages.
     pub fn serve(self) -> ExitCode {
-        duplex_driver_process::Worker::new()
-            .panic_policy(self.panic_policy)
-            .serve(|transport| self.serve_transport(transport))
+        process::Worker::new()
+            .set_panic_policy(self.panic_policy)
+            .serve(ProviderProcess, |transport| self.serve_transport(transport))
     }
 
     pub fn serve_stream(
@@ -142,9 +148,11 @@ impl Worker {
         reader: impl AsyncRead + Unpin + 'static,
         writer: impl AsyncWrite + Unpin + 'static,
     ) -> ExitCode {
-        duplex_driver_process::Worker::new()
-            .panic_policy(self.panic_policy)
-            .serve_stream(reader, writer, |transport| self.serve_transport(transport))
+        process::Worker::new()
+            .set_panic_policy(self.panic_policy)
+            .serve_stream(ProviderProcess, reader, writer, |transport| {
+                self.serve_transport(transport)
+            })
     }
 
     #[cfg(any(
@@ -164,34 +172,39 @@ impl Worker {
         })
     }
 
-    async fn serve_transport(self, transport: Transport<StreamDriver>) -> Result<()> {
+    fn serve_transport(
+        self,
+        transport: &Transport<WorkerDriver>,
+    ) -> Result<impl Future<Output = Result<()>> + use<>> {
         #[cfg(feature = "ecosystem")]
-        let (ecosystem, ecosystems) = (
-            Channel::<ecosystem_provider::Worker, _>::new(&transport, ChannelOptions::default()),
+        let (mut ecosystem, ecosystems) = (
+            Provider::<ecosystem_provider::Worker, _>::new(transport, ChannelOptions::default()),
             EcosystemService::new(self.ecosystems)?,
         );
         #[cfg(feature = "package-manager")]
-        let package_manager = Channel::<package_manager_provider::Worker, _>::new(
-            &transport,
-            ChannelOptions::default(),
+        let (mut package_manager, package_managers) = (
+            Provider::<package_manager_provider::Worker, _>::new(
+                transport,
+                ChannelOptions::default(),
+            ),
+            PackageManagerService::new(self.package_managers)?,
         );
-        #[cfg(feature = "package-manager")]
-        let package_managers =
-            PackageManagerService::new(self.package_managers, package_manager.clone())?;
         #[cfg(feature = "registry")]
-        let registry =
-            Channel::<registry_provider::Worker, _>::new(&transport, ChannelOptions::default());
+        let mut registry =
+            Provider::<registry_provider::Worker, _>::new(transport, ChannelOptions::default());
         #[cfg(feature = "registry")]
-        let registries = RegistryService::new(self.registries, RemanClient::new(registry.clone()))?;
+        let registries =
+            RegistryService::new(self.registries, RemanClient::new(registry.weak_channel()))?;
         #[cfg(feature = "vcs")]
-        let (vcs, version_controls) = (
-            Channel::<vcs_provider::Worker, _>::new(&transport, ChannelOptions::default()),
+        let (mut vcs, version_controls) = (
+            Provider::<vcs_provider::Worker, _>::new(transport, ChannelOptions::default()),
             VcsService::new(self.version_controls)?,
         );
         #[cfg(feature = "host")]
-        let host = Channel::<host_provider::Worker, _>::new(&transport, ChannelOptions::default());
+        let mut host =
+            Provider::<host_provider::Worker, _>::new(transport, ChannelOptions::default());
         #[cfg(feature = "host")]
-        let hosts = HostService::new(self.hosts, RemanClient::new(host.clone()))?;
+        let hosts = HostService::new(self.hosts, RemanClient::new(host.weak_channel()))?;
 
         let response = DescribeResponse {
             protocols: Vec::new(),
@@ -230,8 +243,8 @@ impl Worker {
             #[cfg(feature = "host")]
             Self::describe_protocol::<host_provider::Worker>(!response.hosts.is_empty()),
         ];
-        let worker =
-            Channel::<worker_provider::Worker, _>::new(&transport, ChannelOptions::default());
+        let mut worker =
+            Provider::<worker_provider::Worker, _>::new(transport, ChannelOptions::default());
 
         {
             use worker_provider::WorkerRouter as _;
@@ -242,45 +255,63 @@ impl Worker {
                     ..response
                 },
             }
-            .attach(&worker);
+            .attach(&mut worker);
         }
 
         #[cfg(feature = "ecosystem")]
         {
             use ecosystem_provider::WorkerRouter as _;
 
-            ecosystems.attach(&ecosystem);
+            ecosystems.attach(&mut ecosystem);
         }
 
         #[cfg(feature = "package-manager")]
         {
             use package_manager_provider::WorkerRouter as _;
 
-            package_managers.attach(&package_manager);
+            package_managers.attach(&mut package_manager);
         }
 
         #[cfg(feature = "registry")]
         {
             use registry_provider::WorkerRouter as _;
 
-            registries.attach(&registry);
+            registries.attach(&mut registry);
         }
 
         #[cfg(feature = "vcs")]
         {
             use vcs_provider::WorkerRouter as _;
 
-            version_controls.attach(&vcs);
+            version_controls.attach(&mut vcs);
         }
 
         #[cfg(feature = "host")]
         {
             use host_provider::WorkerRouter as _;
 
-            hosts.attach(&host);
+            hosts.attach(&mut host);
         }
 
-        // `Worker::serve` ends this future once the transport disconnects, which closes every channel.
-        std::future::pending().await
+        let channels: [Box<dyn Any>; _] = [
+            Box::new(worker.listen()?),
+            #[cfg(feature = "ecosystem")]
+            Box::new(ecosystem.listen()?),
+            #[cfg(feature = "package-manager")]
+            Box::new(package_manager.listen()?),
+            #[cfg(feature = "registry")]
+            Box::new(registry.listen()?),
+            #[cfg(feature = "vcs")]
+            Box::new(vcs.listen()?),
+            #[cfg(feature = "host")]
+            Box::new(host.listen()?),
+        ];
+
+        Ok(async move {
+            // Dropping a channel closes it. `Worker::serve` ends this future once the transport disconnects.
+            let _channels = channels;
+
+            std::future::pending().await
+        })
     }
 }

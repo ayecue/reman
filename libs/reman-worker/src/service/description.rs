@@ -1,4 +1,4 @@
-use duplex_core::{NextMessage, Responder};
+use duplex_channel::{NextMessage, Responder};
 use reman_protocol_provider::worker_provider::{Describe, DescribeResponse, Failure, WorkerRouter};
 
 pub struct DescriptionService {

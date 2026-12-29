@@ -3,10 +3,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use duplex_driver_process::{Command, Exit, Process, ProcessThread, StderrMode};
-use duplex_tokio::{LocalCaller, LocalThread};
+use duplex_client_driver_worker::process::{
+    ClientProcess, Command, PreparedProcess, ProcessThread, StderrMode,
+};
+use duplex_transport::TransportOptions;
 use tokio::io::DuplexStream;
 
+use super::WorkerDriver;
 use super::channel_set::ChannelSet;
 
 /// The worker serves until either stream closes.
@@ -23,10 +26,8 @@ pub enum WorkerStart {
     InProcess(InProcessWorker),
 }
 
-pub(super) enum WorkerThread {
-    Program(ProcessThread<ChannelSet>),
-    InProcess(LocalThread<(Process, ChannelSet)>),
-}
+/// Dropping the thread stops its worker.
+pub(super) type WorkerThread = ProcessThread<WorkerDriver, ChannelSet>;
 
 impl WorkerStart {
     const ERROR_OUTPUT_BYTES: usize = 4096;
@@ -42,7 +43,7 @@ impl WorkerStart {
         &self,
         name: &str,
         root: &Path,
-        setup: impl FnOnce(&Process) -> ChannelSet + Send + 'static,
+        setup: impl FnOnce() -> ChannelSet + Send + 'static,
     ) -> io::Result<WorkerThread> {
         let thread_name = format!("worker {name}");
 
@@ -50,54 +51,26 @@ impl WorkerStart {
             WorkerStart::Program { path, environment } => environment
                 .iter()
                 .fold(
-                    Command::new(path).current_dir(root).env_clear(),
-                    |command, (name, value)| command.env(name, value),
+                    Command::new(path).set_current_dir(root).clear_env(),
+                    |command, (name, value)| command.set_env(name, value),
                 )
-                .stderr(StderrMode::tail(Self::ERROR_OUTPUT_BYTES))
+                .set_stderr(StderrMode::capture_tail(Self::ERROR_OUTPUT_BYTES))
                 .kill_tree(true)
-                .spawn_on_thread(&thread_name, setup)
-                .map(WorkerThread::Program),
+                .spawn_on_thread(&thread_name, ClientProcess, move |_| Ok(setup())),
             WorkerStart::InProcess(serve) => {
                 let serve = Arc::clone(serve);
 
-                LocalThread::start(&thread_name, move || {
-                    let process =
-                        Process::in_process("in-process worker", move |reader, writer| {
-                            serve(reader, writer);
-                        })?;
-                    let channels = setup(&process);
+                ProcessThread::start(&thread_name, move || {
+                    let process = PreparedProcess::spawn_thread(
+                        ClientProcess,
+                        "in-process worker",
+                        move |reader, writer| serve(reader, writer),
+                        TransportOptions::default(),
+                    )?;
 
-                    Ok((process, channels))
+                    Ok((process, setup()))
                 })
-                .map(WorkerThread::InProcess)
             }
-        }
-    }
-}
-
-impl WorkerThread {
-    pub(super) fn caller(&self) -> LocalCaller<(Process, ChannelSet)> {
-        match self {
-            WorkerThread::Program(thread) => thread.caller(),
-            WorkerThread::InProcess(thread) => thread.caller(),
-        }
-    }
-}
-
-impl WorkerThread {
-    /// Closes channels and input, then kills after `Process::STOP_GRACE`.
-    pub(super) fn stop(&self) -> anyhow::Result<Exit> {
-        Ok(self
-            .caller()
-            .call_sync(|state| async move { state.0.stop(Process::STOP_GRACE).await })??)
-    }
-}
-
-impl Drop for WorkerThread {
-    /// Program threads stop themselves; in-process workers stop when their stream closes.
-    fn drop(&mut self) {
-        if let WorkerThread::InProcess(_) = self {
-            let _ = self.stop();
         }
     }
 }
