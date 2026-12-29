@@ -391,7 +391,8 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 [[package]]
 name = "duplex-channel"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e27891e2842f6e31c4ab7ba5eb337068052e8ccc73b850210f7ee79685bb343b"
 dependencies = [
  "duplex-core",
  "duplex-scheduler",
@@ -413,7 +414,8 @@ dependencies = [
 [[package]]
 name = "duplex-client"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1100b9b87321b348adc4fccf3290375b74c8c3478afc4ffbfdb0288af1e4c80a"
 dependencies = [
  "duplex-channel",
  "duplex-client-strategy",
@@ -429,7 +431,8 @@ dependencies = [
 [[package]]
 name = "duplex-client-driver-stream"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0913d3250a9e1cf7f8953632d6bb68c0e5d558cfd85d7df8ca006c23c6c7df47"
 dependencies = [
  "duplex-core",
  "duplex-transport",
@@ -440,7 +443,8 @@ dependencies = [
 [[package]]
 name = "duplex-client-driver-worker"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c655b9fe2cf1686aae09e62aaaa27c5966570a5b330f7fe9b1f78e60f379a6f"
 dependencies = [
  "duplex-core",
  "duplex-transport",
@@ -451,7 +455,8 @@ dependencies = [
 [[package]]
 name = "duplex-client-strategy"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c8358b66e91f5cb5f70ccc59480f36555e8b88f4b93b01e5eaeb610f4c8f2bf"
 dependencies = [
  "duplex-core",
  "duplex-strategy",
@@ -460,7 +465,8 @@ dependencies = [
 [[package]]
 name = "duplex-client-strategy-batch"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "34111d4e272c29c7152f0be7da1dbf4025b9e84227939ff9d7043ba7ae279b61"
 dependencies = [
  "duplex-client-strategy",
  "duplex-strategy",
@@ -469,7 +475,8 @@ dependencies = [
 [[package]]
 name = "duplex-core"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d526e20a57f7e888ed64f4dd043c90f5e0febb3fbc472d0cfacf1f1ccf03ec7d"
 dependencies = [
  "typecast-core",
  "typedef-core",
@@ -478,7 +485,8 @@ dependencies = [
 [[package]]
 name = "duplex-provider"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bef05cb3b4a91ab8a3eeac97586afeb637833b3d0ce99f8718ad8d31d233e8e2"
 dependencies = [
  "duplex-channel",
  "duplex-core",
@@ -495,7 +503,8 @@ dependencies = [
 [[package]]
 name = "duplex-provider-driver-stream"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "59b70b62a03151425008e1760b28593665a6d2981839b8996f6efe0cc271962f"
 dependencies = [
  "duplex-core",
  "duplex-provider-tokio",
@@ -508,7 +517,8 @@ dependencies = [
 [[package]]
 name = "duplex-provider-driver-worker"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f92e4a1242006d447cdb214e8e8535940bc57b1f593f78c1207e90375ba54b7c"
 dependencies = [
  "duplex-core",
  "duplex-transport",
@@ -519,7 +529,8 @@ dependencies = [
 [[package]]
 name = "duplex-provider-strategy"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1f36ccf854ba728b9d2255fff72e014a8e38edce35084d23f08015e107b52c0f"
 dependencies = [
  "duplex-core",
  "duplex-strategy",
@@ -528,7 +539,8 @@ dependencies = [
 [[package]]
 name = "duplex-provider-strategy-batch"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "78937cee6c4e9165800659cf17b5ae724c1bccd4b3228dc76fb8ac246a8b194d"
 dependencies = [
  "duplex-provider-strategy",
  "duplex-strategy",
@@ -537,7 +549,8 @@ dependencies = [
 [[package]]
 name = "duplex-provider-tokio"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4b8f7b9ca44adca9348be2558948e491890f4d7d6d0c4eb1e70b694815aead89"
 dependencies = [
  "duplex-tokio",
  "tokio",
@@ -546,7 +559,8 @@ dependencies = [
 [[package]]
 name = "duplex-scheduler"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5d0896d6671bfc3cf78b8431a7bf4949ea9b6a9f47748fd8f3defd41895f48d9"
 dependencies = [
  "tokio",
 ]
@@ -554,12 +568,14 @@ dependencies = [
 [[package]]
 name = "duplex-strategy"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce16a36ba08f07da2c22ef228e6f8b24a0e95fa3d3bbfdde47a5b635e86c2ab4"
 
 [[package]]
 name = "duplex-strategy-batch"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "83cd795bbc3f392678af9434dad24f75a4323b50beded45c14a7950f37fb172a"
 dependencies = [
  "duplex-strategy",
  "rustc-hash",
@@ -568,7 +584,8 @@ dependencies = [
 [[package]]
 name = "duplex-tokio"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f40067807ea45e837a609eb49d9437993e66f01a7bfc7fb132ce24f6c69532a3"
 dependencies = [
  "fastrand",
  "thiserror",
@@ -578,7 +595,8 @@ dependencies = [
 [[package]]
 name = "duplex-transport"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "296fbb22f43d931faa229d3f6159da62894e68227e1bb5a38579ffbf9416494d"
 dependencies = [
  "duplex-core",
  "duplex-scheduler",
@@ -596,7 +614,8 @@ dependencies = [
 [[package]]
 name = "duplex-transport-stream"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "30910ff680c4218a44fe6ded1793f24831b37b2c9fedad35c4b15136f009ea16"
 dependencies = [
  "duplex-core",
  "duplex-scheduler",
@@ -612,7 +631,8 @@ dependencies = [
 [[package]]
 name = "duplex-transport-worker"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "288f32a75e5026e434fd98a4eb883d880a6c8dd6ae8fb20159ad0bf9e3898b6f"
 dependencies = [
  "duplex-core",
  "duplex-tokio",
@@ -3043,7 +3063,8 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 [[package]]
 name = "typecast-binary"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "de15111b771667b57b0c3672d53ede8668cae3b8b4bd3ac550331810b3165b0c"
 dependencies = [
  "simdutf8",
  "thiserror",
@@ -3054,7 +3075,8 @@ dependencies = [
 [[package]]
 name = "typecast-core"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1450169620e1ea645f510f4ee13111dbabb8458f18c22d0b728c402548ee452"
 dependencies = [
  "thiserror",
  "typedef-core",
@@ -3063,7 +3085,8 @@ dependencies = [
 [[package]]
 name = "typecast-stream"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e3eb5e180027ec94b97e9f1c47290e2549d5d72bf3b50243ae3ee845f204a1bc"
 dependencies = [
  "typecast-core",
 ]
@@ -3071,7 +3094,8 @@ dependencies = [
 [[package]]
 name = "typedef-core"
 version = "1.0.0"
-source = "git+https://github.com/ayecue/typeport?rev=73a1377c2c20f0084794a0ac45b6b43d108d42bb#73a1377c2c20f0084794a0ac45b6b43d108d42bb"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f61961eb41efd4e0ea16d09622fdfb2e36ecc0cbc805e60b5a8c62dc9dfbc5c7"
 dependencies = [
  "thiserror",
 ]

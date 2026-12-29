@@ -98,18 +98,3 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
-# The commit of typeport 1.0.0, until crates.io has it. Remove before publishing reman.
-[patch.crates-io]
-duplex-channel = { git = "https://github.com/ayecue/typeport", rev = "73a1377c2c20f0084794a0ac45b6b43d108d42bb" }
-duplex-client = { git = "https://github.com/ayecue/typeport", rev = "73a1377c2c20f0084794a0ac45b6b43d108d42bb" }
-duplex-client-driver-stream = { git = "https://github.com/ayecue/typeport", rev = "73a1377c2c20f0084794a0ac45b6b43d108d42bb" }
-duplex-client-driver-worker = { git = "https://github.com/ayecue/typeport", rev = "73a1377c2c20f0084794a0ac45b6b43d108d42bb" }
-duplex-core = { git = "https://github.com/ayecue/typeport", rev = "73a1377c2c20f0084794a0ac45b6b43d108d42bb" }
-duplex-provider = { git = "https://github.com/ayecue/typeport", rev = "73a1377c2c20f0084794a0ac45b6b43d108d42bb" }
-duplex-provider-driver-stream = { git = "https://github.com/ayecue/typeport", rev = "73a1377c2c20f0084794a0ac45b6b43d108d42bb" }
-duplex-provider-driver-worker = { git = "https://github.com/ayecue/typeport", rev = "73a1377c2c20f0084794a0ac45b6b43d108d42bb" }
-duplex-tokio = { git = "https://github.com/ayecue/typeport", rev = "73a1377c2c20f0084794a0ac45b6b43d108d42bb" }
-duplex-transport = { git = "https://github.com/ayecue/typeport", rev = "73a1377c2c20f0084794a0ac45b6b43d108d42bb" }
-typecast-binary = { git = "https://github.com/ayecue/typeport", rev = "73a1377c2c20f0084794a0ac45b6b43d108d42bb" }
-typecast-core = { git = "https://github.com/ayecue/typeport", rev = "73a1377c2c20f0084794a0ac45b6b43d108d42bb" }
-typedef-core = { git = "https://github.com/ayecue/typeport", rev = "73a1377c2c20f0084794a0ac45b6b43d108d42bb" }
