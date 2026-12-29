@@ -19,7 +19,7 @@
 + struct LockFilePackages
 + union Failure
 
-# 1.1 (open)
+# 1.1
 
 + field provider.CreatePublishPlan.uses_token
 + field provider.CreatePublishPlan.uses_identity
