@@ -3,10 +3,10 @@ use std::collections::BTreeMap;
 use duplex_channel::ResponseWriter;
 use reman_es_core::{PathExt, SlashPath};
 use reman_protocol_provider::vcs_provider::{
-    Ancestry, ChangedPaths, CheckAncestors, Failure, FileHistorySpan, FileText, FindLastCommits,
-    LastCommit, ReadChangedPaths, ReadCheckout, ReadCheckoutResponse, ReadFileHistory, ReadFiles,
-    ReadIndex, ReadIndexResponse, ReadTags, ReadTagsResponse, ResolveRevisions,
-    ResolveRevisionsResponse,
+    Ancestry, ChangedPaths, CheckAncestors, Failure, FileContents, FileHistorySpan, FileText,
+    FindLastCommits, LastCommit, ReadChangedPaths, ReadCheckout, ReadCheckoutResponse,
+    ReadFileContents, ReadFileHistory, ReadFiles, ReadIndex, ReadIndexResponse, ReadTags,
+    ReadTagsResponse, ResolveRevisions, ResolveRevisionsResponse,
 };
 use reman_schema::reman::{Checkout, FileSpan};
 use reman_vcs_core::VersionControl;
@@ -136,6 +136,24 @@ impl VcsHandler {
             for path in message.paths.iter() {
                 writer.send(FileText {
                     text: checkout.show(&message.revision, &path.to_native_path())?,
+                })?;
+            }
+
+            Ok(())
+        })
+    }
+
+    pub(super) fn read_file_contents(
+        &mut self,
+        message: &ReadFileContents<'_>,
+        writer: &ResponseWriter<FileContents>,
+    ) -> Outcome<()> {
+        self.with_checkout(&message.version_control, |checkout| {
+            for path in message.paths.iter() {
+                writer.send(FileContents {
+                    contents: checkout
+                        .read(&message.revision, &path.to_native_path())?
+                        .map(Into::into),
                 })?;
             }
 

@@ -14,15 +14,15 @@ include = ["/src/**/*", "/CHANGELOG.md", "/LICENSE"]
 # Path dependencies carry the version of their crate, which `cargo package` writes into the packages. Crates name
 # reman-test-support in their dev-dependencies by path alone: a versioned dev-dependency on a crate that depends on them
 # would make a cycle that `cargo package --workspace` can't order.
-reman-cli = { version = "2.0.0", path = "apps/reman-cli" }
-reman-core = { version = "2.0.0", path = "libs/reman-core" }
-reman-dotnet = { version = "2.0.0", path = "apps/reman-dotnet" }
+reman-cli = { version = "2.0.1", path = "apps/reman-cli" }
+reman-core = { version = "2.0.1", path = "libs/reman-core" }
+reman-dotnet = { version = "2.0.1", path = "apps/reman-dotnet" }
 reman-es-core = { version = "1.3.0", path = "libs/reman-es-core" }
 reman-es-dotnet = { version = "1.3.0", path = "libs/reman-es-dotnet" }
 reman-es-rust = { version = "1.3.0", path = "libs/reman-es-rust" }
 reman-es-typescript = { version = "1.3.0", path = "libs/reman-es-typescript" }
-reman-git = { version = "2.0.0", path = "apps/reman-git" }
-reman-github = { version = "2.0.0", path = "apps/reman-github" }
+reman-git = { version = "2.0.1", path = "apps/reman-git" }
+reman-github = { version = "2.0.1", path = "apps/reman-github" }
 reman-host-core = { version = "1.3.0", path = "libs/reman-host-core" }
 reman-host-github = { version = "1.3.0", path = "libs/reman-host-github" }
 reman-http = { version = "1.3.0", path = "libs/reman-http" }
@@ -31,15 +31,15 @@ reman-pm-core = { version = "2.0.0", path = "libs/reman-pm-core" }
 reman-pm-dotnet = { version = "1.3.1", path = "libs/reman-pm-dotnet" }
 reman-pm-npm = { version = "1.3.1", path = "libs/reman-pm-npm" }
 reman-pm-pnpm = { version = "1.3.1", path = "libs/reman-pm-pnpm" }
-reman-protocol-client = { version = "2.0.0", path = "libs/reman-protocol-client" }
-reman-protocol-provider = { version = "2.0.0", path = "libs/reman-protocol-provider" }
+reman-protocol-client = { version = "2.1.0", path = "libs/reman-protocol-client" }
+reman-protocol-provider = { version = "2.1.0", path = "libs/reman-protocol-provider" }
 reman-schema = { version = "2.0.0", path = "libs/reman-schema" }
-reman-rust = { version = "2.0.0", path = "apps/reman-rust" }
-reman-typescript = { version = "2.0.0", path = "apps/reman-typescript" }
-reman-vcs-core = { version = "1.3.0", path = "libs/reman-vcs-core" }
-reman-vcs-git = { version = "1.3.0", path = "libs/reman-vcs-git" }
-reman-worker = { version = "2.0.0", path = "libs/reman-worker" }
-reman-worker-manager = { version = "2.0.0", path = "libs/reman-worker-manager" }
+reman-rust = { version = "2.0.1", path = "apps/reman-rust" }
+reman-typescript = { version = "2.0.1", path = "apps/reman-typescript" }
+reman-vcs-core = { version = "1.4.0", path = "libs/reman-vcs-core" }
+reman-vcs-git = { version = "1.3.1", path = "libs/reman-vcs-git" }
+reman-worker = { version = "2.0.1", path = "libs/reman-worker" }
+reman-worker-manager = { version = "2.1.0", path = "libs/reman-worker-manager" }
 
 duplex-channel = "1.0.1"
 duplex-client = "1.0.1"

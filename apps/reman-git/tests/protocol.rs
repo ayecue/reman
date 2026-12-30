@@ -1,6 +1,6 @@
 use std::process::Command;
 
-use reman_protocol_client::vcs_client::{self, ReadCheckout, ReadFiles};
+use reman_protocol_client::vcs_client::{self, ReadCheckout, ReadFileContents, ReadFiles};
 use reman_worker_manager::WorkerKind;
 use reman_worker_test_support::TestWorker;
 
@@ -8,7 +8,7 @@ use reman_worker_test_support::TestWorker;
 fn should_serve_git() {
     let worker = TestWorker::start("reman-git", env!("CARGO_BIN_EXE_reman-git")).unwrap();
 
-    assert_eq!(worker.list_protocols(), ["reman-vcs 2.0"]);
+    assert_eq!(worker.list_protocols(), ["reman-vcs 2.1"]);
 
     assert_eq!(
         worker.list_names(),
@@ -44,7 +44,8 @@ fn should_read_a_checkout_and_a_file_at_head() {
 
     git(&["init", "--quiet", "--initial-branch=main"]);
     std::fs::write(dir.path().join("notes.txt"), "First.\n").unwrap();
-    git(&["add", "notes.txt"]);
+    std::fs::write(dir.path().join("data.bin"), [0x00, 0xff]).unwrap();
+    git(&["add", "notes.txt", "data.bin"]);
     git(&["commit", "--quiet", "-m", "First"]);
     std::fs::write(dir.path().join("notes.txt"), "Second.\n").unwrap();
 
@@ -63,10 +64,25 @@ fn should_read_a_checkout_and_a_file_at_head() {
         })
         .unwrap();
 
+    let contents = worker
+        .collect::<vcs_client::Reman, _, _>(ReadFileContents {
+            version_control: "git".into(),
+            revision: "HEAD".into(),
+            paths: vec!["data.bin".to_owned(), "absent.bin".to_owned()].into(),
+        })
+        .unwrap();
+
     assert_eq!(checkout.status, ["notes.txt"]);
     assert!(checkout.head.is_some());
     assert_eq!(
         files.into_iter().map(|file| file.text).collect::<Vec<_>>(),
         [Some("First.\n".to_owned()), None]
+    );
+    assert_eq!(
+        contents
+            .iter()
+            .map(|file| file.contents.as_deref())
+            .collect::<Vec<_>>(),
+        [Some(&[0x00, 0xff][..]), None]
     );
 }

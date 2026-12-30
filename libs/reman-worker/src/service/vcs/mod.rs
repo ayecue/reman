@@ -7,10 +7,10 @@ use std::sync::Arc;
 use duplex_channel::{HandlerThread, NextMessage, Responder, StreamResponder};
 use duplex_provider::PendingConnection;
 use reman_protocol_provider::vcs_provider::{
-    Ancestry, ChangedPaths, CheckAncestors, Failure, FileHistorySpan, FileText, FindLastCommits,
-    LastCommit, ReadChangedPaths, ReadCheckout, ReadCheckoutResponse, ReadFileHistory, ReadFiles,
-    ReadIndex, ReadIndexResponse, ReadTags, ReadTagsResponse, RemanVcs, ResolveRevisions,
-    ResolveRevisionsResponse, Session, WorkerRouter,
+    Ancestry, ChangedPaths, CheckAncestors, Failure, FileContents, FileHistorySpan, FileText,
+    FindLastCommits, LastCommit, ReadChangedPaths, ReadCheckout, ReadCheckoutResponse,
+    ReadFileContents, ReadFileHistory, ReadFiles, ReadIndex, ReadIndexResponse, ReadTags,
+    ReadTagsResponse, RemanVcs, ResolveRevisions, ResolveRevisionsResponse, Session, WorkerRouter,
 };
 use reman_vcs_core::VersionControl;
 
@@ -123,6 +123,18 @@ impl WorkerRouter for VcsService {
         self.thread
             .stream(responder, STREAM_ITEM_CAPACITY, move |handler, writer| {
                 handler.read_files(&message, writer)
+            });
+    }
+
+    fn handle_read_file_contents(
+        &self,
+        message: ReadFileContents<'static>,
+        responder: StreamResponder<(), (), FileContents, Failure>,
+        _next: NextMessage<ReadFileContents<'static>>,
+    ) {
+        self.thread
+            .stream(responder, STREAM_ITEM_CAPACITY, move |handler, writer| {
+                handler.read_file_contents(&message, writer)
             });
     }
 

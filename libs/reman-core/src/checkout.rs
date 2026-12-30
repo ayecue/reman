@@ -3,10 +3,11 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use reman_es_core::{PathExt, SlashPath};
 use reman_protocol_client::vcs_client::{
-    self, CheckAncestors, FindLastCommits, ReadChangedPaths, ReadCheckout, ReadFileHistory,
-    ReadFiles, ReadIndex, ReadTags, ResolveRevisions,
+    self, CheckAncestors, FindLastCommits, ReadChangedPaths, ReadCheckout, ReadFileContents,
+    ReadFileHistory, ReadFiles, ReadIndex, ReadTags, ResolveRevisions,
 };
 use reman_schema::reman::CommitPair;
+use reman_worker_manager::WorkerKind;
 
 use crate::worker::WorkerHandle;
 
@@ -170,16 +171,59 @@ impl Checkout {
             .map(|file| file.text)
             .collect::<Vec<_>>();
 
-        if texts.len() != paths.len() {
+        self.check_file_count(texts.len(), paths.len())?;
+
+        Ok(texts)
+    }
+
+    /// The bytes of the files, in the order of `paths`; `None` where a path is absent at the revision. A worker that
+    /// serves `reman-vcs` 2.0 only reads texts, so its bytes of other files are wrong.
+    pub fn read_file_contents(
+        &self,
+        revision: &str,
+        paths: &[PathBuf],
+    ) -> Result<Vec<Option<Vec<u8>>>> {
+        if !self.worker.serves_minor(WorkerKind::VersionControl, 1)? {
+            return Ok(self
+                .read_files(revision, paths)?
+                .into_iter()
+                .map(|text| text.map(String::into_bytes))
+                .collect());
+        }
+
+        if paths.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let contents = self
+            .worker
+            .collect_stream::<vcs_client::Reman, _, _>(ReadFileContents {
+                version_control: self.name.clone().into(),
+                revision: revision.to_owned().into(),
+                paths: paths
+                    .iter()
+                    .map(|path| path.to_slash())
+                    .collect::<Vec<_>>()
+                    .into(),
+            })?
+            .into_iter()
+            .map(|file| file.contents.map(|contents| contents.to_vec()))
+            .collect::<Vec<_>>();
+
+        self.check_file_count(contents.len(), paths.len())?;
+
+        Ok(contents)
+    }
+
+    fn check_file_count(&self, count: usize, expected: usize) -> Result<()> {
+        if count != expected {
             bail!(
-                "the worker {} read {} of {} files",
-                self.worker.name(),
-                texts.len(),
-                paths.len()
+                "the worker {} read {count} of {expected} files",
+                self.worker.name()
             );
         }
 
-        Ok(texts)
+        Ok(())
     }
 
     pub fn read_file(&self, revision: &str, path: &Path) -> Result<Option<String>> {

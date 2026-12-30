@@ -1,5 +1,13 @@
 # reman-test-support
 
+## 1.3.2 · 2026-12-30
+
+### Dependencies
+
+- Update `reman-protocol-client` 2.0.0 to 2.1.0, `reman-core` 2.0.0 to 2.0.1, `reman-protocol-provider` 2.0.0 to 2.1.0, `reman-vcs-core` 1.3.0 to 1.4.0, `reman-worker` 2.0.0 to 2.0.1, `reman-worker-manager` 2.0.0 to 2.1.0 with the following changes:
+  - `reman check` reads the binary files of past releases correctly.
+- Update `reman-dotnet` 2.0.0 to 2.0.1, `reman-rust` 2.0.0 to 2.0.1, `reman-typescript` 2.0.0 to 2.0.1.
+
 ## 1.3.1 · 2026-12-30
 
 ### Dependencies

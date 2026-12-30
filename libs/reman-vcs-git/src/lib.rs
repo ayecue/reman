@@ -183,6 +183,12 @@ impl Checkout for GitCheckout {
     }
 
     fn show(&self, revision: &str, path: &Path) -> Result<Option<String>> {
+        Ok(self
+            .read(revision, path)?
+            .map(|contents| String::from_utf8_lossy(&contents).into_owned()))
+    }
+
+    fn read(&self, revision: &str, path: &Path) -> Result<Option<Vec<u8>>> {
         let tree = self
             .repository
             .find_commit(self.commit(revision)?)?
@@ -191,9 +197,7 @@ impl Checkout for GitCheckout {
             return Ok(None);
         };
 
-        Ok(Some(
-            String::from_utf8_lossy(&entry.object()?.data).into_owned(),
-        ))
+        Ok(Some(entry.object()?.detach().data))
     }
 
     fn file_history(&self, revision: &str, path: &Path) -> Result<Vec<FileSpan>> {

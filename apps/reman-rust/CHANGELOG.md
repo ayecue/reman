@@ -1,5 +1,12 @@
 # reman-rust
 
+## 2.0.1 · 2026-12-30
+
+### Dependencies
+
+- Update `reman-protocol-provider` 2.0.0 to 2.1.0, `reman-vcs-core` 1.3.0 to 1.4.0, `reman-worker` 2.0.0 to 2.0.1 with the following changes:
+  - `reman check` reads the binary files of past releases correctly.
+
 ## 2.0.0 · 2026-12-30
 
 ### Major changes

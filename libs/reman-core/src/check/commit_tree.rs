@@ -31,8 +31,8 @@ impl CommitTree {
         let paths = paths.into_iter().collect::<Vec<_>>();
         let root = tempfile::tempdir().context("creating a folder for the files of a commit")?;
 
-        for (path, text) in paths.iter().zip(git.read_files(commit, &paths)?) {
-            let Some(text) = text else {
+        for (path, contents) in paths.iter().zip(git.read_file_contents(commit, &paths)?) {
+            let Some(contents) = contents else {
                 continue;
             };
             let destination = root.path().join(path);
@@ -42,7 +42,7 @@ impl CommitTree {
                     .with_context(|| format!("creating {}", folder.display()))?;
             }
 
-            std::fs::write(&destination, text)
+            std::fs::write(&destination, contents)
                 .with_context(|| format!("writing {}", destination.display()))?;
         }
 

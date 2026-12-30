@@ -1,5 +1,6 @@
 mod changes;
 mod check;
+mod checkout;
 mod defaults;
 mod init;
 mod publish;

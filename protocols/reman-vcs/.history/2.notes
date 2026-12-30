@@ -6,3 +6,13 @@
 migration
 up
 down unavailable
+
+# 2.1
+
++ message provider.ReadFileContents
++ message settings provider.ReadFileContents
++ field provider.ReadFileContents.version_control
++ field provider.ReadFileContents.revision
++ field provider.ReadFileContents.paths
++ struct FileContents
++ field FileContents.contents

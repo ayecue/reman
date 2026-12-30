@@ -172,6 +172,15 @@ impl WorkerDescription {
         Ok(description)
     }
 
+    /// Whether the worker has the messages that the kind's protocol added in `minor`.
+    pub fn serves_minor(&self, kind: WorkerKind, minor: u16) -> bool {
+        self.protocols
+            .get(kind.protocol())
+            .and_then(|version| version.split_once('.'))
+            .and_then(|(_, served)| served.parse::<u16>().ok())
+            .is_some_and(|served| served >= minor)
+    }
+
     pub fn serves(&self, kind: WorkerKind) -> bool {
         self.protocols.contains_key(kind.protocol())
     }
