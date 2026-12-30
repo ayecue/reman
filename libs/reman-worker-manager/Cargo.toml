@@ -1,7 +1,7 @@
 [package]
 name = "reman-worker-manager"
 description = "reman's workers: catalogs, reman.lock, the store of installed workers, and the processes of a run with one channel per protocol"
-version = "1.3.0"
+version = "2.0.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

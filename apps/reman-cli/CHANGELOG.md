@@ -1,5 +1,25 @@
 # reman-cli
 
+## 2.0.0 · 2026-12-30
+
+### Major changes
+
+- Changelogs list the changes of dependencies by title instead of copying their notes.
+
+  A project's section has only the notes of the change files that name it. The other changes are listed by title under `Dependencies`, each with the dependency it was made in. The first paragraph of a pending note is its title and has at most 100 characters: `reman check` and `reman release prepare` refuse a longer one, so move the details below a blank line.
+- `reman check --since` is removed: use `--base`.
+
+  It was deprecated in reman 1.2. The `--since` of `reman impact` and of the task commands is unchanged.
+- reman and its workers use typeport 1.0, and every worker protocol is now at 2.0.
+
+  The binary encoding of typeport 1.0 differs from that of 0.6. Every worker protocol is now at 2.0, so this reman runs only workers built with reman 2.0, and reman 1 doesn't run those: build workers against `reman-worker` 2.0 and run `reman workers update`. Crates that use typeport's `duplex` and `typecast` crates together with reman's need 1.0 of them. `PublishRequest::authentication` of `reman-pm-core` is no longer an `Option`, since every reman that can connect sends it.
+
+### Dependencies
+
+- Update `reman-pm-npm` 1.3.0 to 1.3.1 with the following changes:
+  - Publishing to npm uses only the authentication that reman sends.
+- Update `reman-dotnet` 1.3.0 to 2.0.0, `reman-rust` 1.3.0 to 2.0.0, `reman-typescript` 1.3.0 to 2.0.0, `reman-core` 1.3.0 to 2.0.0, `reman-worker-manager` 1.3.0 to 2.0.0, `reman-git` 1.3.0 to 2.0.0, `reman-github` 1.3.0 to 2.0.0.
+
 ## 1.3.0 · 2026-12-23
 
 ### Patch changes

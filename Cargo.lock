@@ -2147,7 +2147,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "reman-cli"
-version = "1.3.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2173,7 +2173,7 @@ dependencies = [
 
 [[package]]
 name = "reman-core"
-version = "1.3.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "duplex-channel",
@@ -2203,7 +2203,7 @@ dependencies = [
 
 [[package]]
 name = "reman-dotnet"
-version = "1.3.0"
+version = "2.0.0"
 dependencies = [
  "reman-es-dotnet",
  "reman-pm-dotnet",
@@ -2261,7 +2261,7 @@ dependencies = [
 
 [[package]]
 name = "reman-git"
-version = "1.3.0"
+version = "2.0.0"
 dependencies = [
  "reman-protocol-client",
  "reman-vcs-git",
@@ -2273,7 +2273,7 @@ dependencies = [
 
 [[package]]
 name = "reman-github"
-version = "1.3.0"
+version = "2.0.0"
 dependencies = [
  "reman-host-github",
  "reman-protocol-client",
@@ -2314,7 +2314,7 @@ dependencies = [
 
 [[package]]
 name = "reman-pm-cargo"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "anyhow",
  "cargo-lock",
@@ -2334,7 +2334,7 @@ dependencies = [
 
 [[package]]
 name = "reman-pm-core"
-version = "1.3.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "reman-es-core",
@@ -2344,7 +2344,7 @@ dependencies = [
 
 [[package]]
 name = "reman-pm-dotnet"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "anyhow",
  "reman-core",
@@ -2359,7 +2359,7 @@ dependencies = [
 
 [[package]]
 name = "reman-pm-npm"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "anyhow",
  "reman-core",
@@ -2375,7 +2375,7 @@ dependencies = [
 
 [[package]]
 name = "reman-pm-pnpm"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "anyhow",
  "reman-core",
@@ -2390,7 +2390,7 @@ dependencies = [
 
 [[package]]
 name = "reman-protocol-client"
-version = "1.3.0"
+version = "2.0.0"
 dependencies = [
  "duplex-channel",
  "duplex-client",
@@ -2404,7 +2404,7 @@ dependencies = [
 
 [[package]]
 name = "reman-protocol-provider"
-version = "1.3.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "duplex-channel",
@@ -2420,7 +2420,7 @@ dependencies = [
 
 [[package]]
 name = "reman-rust"
-version = "1.3.0"
+version = "2.0.0"
 dependencies = [
  "reman-es-rust",
  "reman-pm-cargo",
@@ -2432,7 +2432,7 @@ dependencies = [
 
 [[package]]
 name = "reman-schema"
-version = "1.3.0"
+version = "2.0.0"
 dependencies = [
  "reman-es-core",
  "typecast-binary",
@@ -2442,7 +2442,7 @@ dependencies = [
 
 [[package]]
 name = "reman-test-support"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "anyhow",
  "indexmap",
@@ -2494,7 +2494,7 @@ dependencies = [
 
 [[package]]
 name = "reman-typescript"
-version = "1.3.0"
+version = "2.0.0"
 dependencies = [
  "duplex-channel",
  "duplex-client",
@@ -2532,7 +2532,7 @@ dependencies = [
 
 [[package]]
 name = "reman-worker"
-version = "1.3.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "duplex-channel",
@@ -2555,7 +2555,7 @@ dependencies = [
 
 [[package]]
 name = "reman-worker-manager"
-version = "1.3.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "duplex-channel",
@@ -2579,7 +2579,7 @@ dependencies = [
 
 [[package]]
 name = "reman-worker-test-support"
-version = "1.3.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "duplex-channel",
