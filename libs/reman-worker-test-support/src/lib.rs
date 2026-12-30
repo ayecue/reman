@@ -1,7 +1,8 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow};
-use duplex_core::{Message, OutboundMessage, StreamResponse, ValueResponse};
+use duplex_channel::{Exchange, OutboundMessage, PendingResponse, ResponseStream};
+use duplex_core::Message;
 use reman_worker_manager::{
     CredentialSet, KindPeer, WorkerConnection, WorkerDescription, WorkerFailure, WorkerKind,
     WorkerStart,
@@ -49,7 +50,7 @@ impl TestWorker {
     where
         P: KindPeer,
         M: OutboundMessage<Binary>
-            + Message<Sender = P, Exchange = ValueResponse<T, P::Failure>>
+            + Message<Sender = P, Exchange: Exchange<Handle = PendingResponse<T, P::Failure>>>
             + Send
             + 'static,
         T: Send + 'static,
@@ -64,7 +65,7 @@ impl TestWorker {
     where
         P: KindPeer,
         M: OutboundMessage<Binary>
-            + Message<Sender = P, Exchange = StreamResponse<(), (), I, P::Failure>>
+            + Message<Sender = P, Exchange: Exchange<Handle = ResponseStream<(), (), I, P::Failure>>>
             + Send
             + 'static,
         I: Send + 'static,

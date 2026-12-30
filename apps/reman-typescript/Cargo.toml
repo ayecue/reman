@@ -1,7 +1,7 @@
 [package]
 name = "reman-typescript"
 description = "reman worker for TypeScript, npm, pnpm and the npm registry"
-version.workspace = true
+version = "2.0.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
@@ -24,16 +24,15 @@ reman-pm-pnpm.workspace = true
 reman-worker = { workspace = true, features = ["ecosystem", "package-manager", "registry"] }
 
 [dev-dependencies]
-duplex-core.workspace = true
-duplex-driver-process = { workspace = true, features = ["host"] }
+duplex-channel.workspace = true
+duplex-client.workspace = true
+duplex-client-driver-stream.workspace = true
+duplex-client-driver-worker = { workspace = true, features = ["host"] }
 reman-es-core.workspace = true
 reman-protocol-client.workspace = true
 reman-schema.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
-typecast-binary.workspace = true
-typecast-core.workspace = true
-typedef-core.workspace = true
 reman-worker-test-support = { path = "../../libs/reman-worker-test-support" }
 reman-worker-manager.workspace = true
 

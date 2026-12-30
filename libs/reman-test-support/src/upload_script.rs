@@ -136,11 +136,7 @@ impl UploadScript {
 }
 
 impl ScriptPackageManager {
-    fn describe_authentication(authentication: Option<PublishAuthentication>) -> String {
-        let Some(authentication) = authentication else {
-            return "undecided".to_owned();
-        };
-
+    fn describe_authentication(authentication: PublishAuthentication) -> String {
         match (authentication.uses_token, authentication.uses_identity) {
             (true, false) => format!("token from ${}", UploadScript::TOKEN_VARIABLE),
             (true, true) => format!(

@@ -1,5 +1,18 @@
 # reman-test-support
 
+## 1.3.1 · 2026-12-30
+
+### Dependencies
+
+- Update `reman-pm-cargo` 1.3.0 to 1.3.1.
+- Update `reman-pm-core` 1.3.0 to 2.0.0, `reman-schema` 1.3.0 to 2.0.0, `reman-protocol-client` 1.3.0 to 2.0.0, `reman-dotnet` 1.3.0 to 2.0.0, `reman-rust` 1.3.0 to 2.0.0, `reman-typescript` 1.3.0 to 2.0.0, `reman-protocol-provider` 1.3.0 to 2.0.0, `reman-worker` 1.3.0 to 2.0.0, `reman-worker-manager` 1.3.0 to 2.0.0 with the following changes:
+  - reman and its workers use typeport 1.0, and every worker protocol is now at 2.0.
+- Update `reman-pm-npm` 1.3.0 to 1.3.1 with the following changes:
+  - Publishing to npm uses only the authentication that reman sends.
+- Update `reman-core` 1.3.0 to 2.0.0 with the following changes:
+  - Changelogs list the changes of dependencies by title instead of copying their notes.
+  - reman and its workers use typeport 1.0, and every worker protocol is now at 2.0.
+
 ## 1.3.0 · 2026-12-23
 
 ### Patch changes

@@ -65,7 +65,7 @@ jobs:
         run: |
           binary_folder=target/${{ matrix.target }}/release
           binary_suffix=$([ "$RUNNER_OS" = Windows ] && echo .exe || true)
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' apps/reman-cli/Cargo.toml | head -n 1)
 
           "$binary_folder/reman$binary_suffix" --version
           mkdir -p assets
@@ -113,7 +113,7 @@ jobs:
             cp "$artifact_folder/reman-${artifact_folder##*/assets-}"* target/release-assets/
             catalog_merges+=(--merge "$artifact_folder")
           done
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' apps/reman-cli/Cargo.toml | head -n 1)
           cargo reman workers catalog --version "$version" --output target/release-assets "${catalog_merges[@]}"
           cd target/release-assets
           sha256sum -- * > SHA256SUMS

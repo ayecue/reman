@@ -62,7 +62,9 @@ web-app: patch
 Each front-matter entry is `project:level`; levels are `major`, `minor`,
 `patch`, and `none`. One file can name multiple projects. A change that increments
 a version requires a note; `none` records a change that needs no release and may
-have an empty note. For a language versioned by its history, the level must match
+have an empty note. The first paragraph of a note is its title, at most 100
+characters, which the changelogs of dependent projects repeat; details follow
+after a blank line. For a language versioned by its history, the level must match
 the version change of the newest heading in `.history/M.notes` since the last
 release.
 
@@ -97,8 +99,6 @@ and the tasks' `--since` without `REV` also use that release; without a committe
 `--base REV` selects another base for change-file coverage, such as the branch a pull request merges into; a project's
 last release stays its base when it follows `REV`. The diff includes uncommitted and untracked files. In
 [pull-request versioning](#pull-request-versioning), `--base` checks the version raise of the pull request.
-`--since REV`, the name of `--base` in reman 0.1, still works but warns: it is deprecated and will be removed in
-reman 2.0.
 
 - A file belongs to the innermost package containing it, or to packages that
   read its folder.
@@ -176,8 +176,13 @@ For all pending change files, preparation:
 3. Writes manifest and lockfile versions where the language supports it, and the version requirements of path
    dependencies on released packages. Projects of a [version group](ecosystems.md#version-groups), such as Cargo
    crates inheriting `[workspace.package] version`, release together at the group's highest level.
-4. Adds `## <version> · <date>` changelog sections, grouped by change level.
-   Notes inherited through a dependency identify that dependency.
+4. Adds `## <version> · <date>` changelog sections. A project's section has the
+   notes of the change files that name it, grouped by change level. Under
+   `Dependencies`, it lists the titles of the other changes with the direct or
+   transitive dependency they were made in, and the direct dependencies released
+   without changes of their own. Versions are omitted for dependencies in the
+   project's own version group. A project released only with its group has "No
+   changes in this package."
 5. Moves every consumed change file into the dated release folder and writes
    the release record.
 6. After writing the files, locks the released versions that are still open.
@@ -222,7 +227,7 @@ reman runs the commands:
 | Package manager | Commands |
 |---|---|
 | cargo | `cargo publish --locked --package …` once for the workspace, with `CARGO_TARGET_DIR=target/publish`; Cargo orders the crates and waits for each to reach the index |
-| pnpm, npm | per package `pnpm pack` (or `npm pack`) `--pack-destination <output>`, so that `workspace:` versions and `publishConfig` apply, then `npm publish <tarball>`: with `--userconfig` of an `.npmrc` that reads `NODE_AUTH_TOKEN` when a token is set, and with `--provenance` when the CI provides an identity (`ACTIONS_ID_TOKEN_REQUEST_URL`, npm's trusted publishing), else with `--provenance=false`, so that a package's `publishConfig.provenance` doesn't fail a run without one; with both, the token uploads and the identity attests the package. For reman 1.0, whose protocol doesn't carry reman's decision, the worker decides from its own environment as it did then |
+| pnpm, npm | per package `pnpm pack` (or `npm pack`) `--pack-destination <output>`, so that `workspace:` versions and `publishConfig` apply, then `npm publish <tarball>`: with `--userconfig` of an `.npmrc` that reads `NODE_AUTH_TOKEN` when a token is set, and with `--provenance` when the CI provides an identity (`ACTIONS_ID_TOKEN_REQUEST_URL`, npm's trusted publishing), else with `--provenance=false`, so that a package's `publishConfig.provenance` doesn't fail a run without one; with both, the token uploads and the identity attests the package. |
 | dotnet | per package `dotnet pack <project> -c Release -o <output>` of its one packable project, whose package ID is the package's name, then `dotnet nuget push <nupkg> --source https://api.nuget.org/v3/index.json --skip-duplicate --api-key $NUGET_API_KEY`, the key inserted by reman and logged by name |
 
 Lookups: the crates.io sparse index, npm's registry without its cache (`Cache-Control: no-cache`), nuget.org's flat

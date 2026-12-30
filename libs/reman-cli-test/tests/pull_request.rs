@@ -60,7 +60,7 @@ fn should_fail_a_pull_request_whose_raise_another_merged_pull_request_made_stale
             .read("rs/core/Cargo.toml")
             .contains("version = \"0.1.2\"")
     );
-    assert!(fixture.read("rs/app/CHANGELOG.md").contains("## 0.1.2 · 2026-02-02\n\n### Patch changes\n\n- core: b\n\n## 0.1.1 · 2026-02-02\n\n### Patch changes\n\n- core: a\n"));
+    assert!(fixture.read("rs/app/CHANGELOG.md").contains("## 0.1.2 · 2026-02-02\n\n### Dependencies\n\n- Update `core` 0.1.1 to 0.1.2 with the following changes:\n  - b\n\n## 0.1.1 · 2026-02-02\n\n### Dependencies\n\n- Update `core` 0.1.0 to 0.1.1 with the following changes:\n  - a\n"));
 
     fixture.git(&["switch", "--quiet", "main"]);
     fixture.git(&["merge", "--quiet", "--no-ff", "-m", "Merge b", "b"]);

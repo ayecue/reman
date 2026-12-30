@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::{Context, Result, anyhow, bail};
-use duplex_core::{Message, OutboundMessage, StreamResponse, ValueResponse};
+use duplex_channel::{Exchange, OutboundMessage, PendingResponse, ResponseStream};
+use duplex_core::Message;
 use typecast_binary::Binary;
 
 use super::connection::{InProcessWorker, KindPeer, WorkerConnection, WorkerFailure, WorkerStart};
@@ -298,7 +299,7 @@ impl WorkerManager {
     where
         P: KindPeer,
         M: OutboundMessage<Binary>
-            + Message<Sender = P, Exchange = ValueResponse<T, P::Failure>>
+            + Message<Sender = P, Exchange: Exchange<Handle = PendingResponse<T, P::Failure>>>
             + Send
             + 'static,
         T: Send + 'static,
@@ -319,7 +320,7 @@ impl WorkerManager {
     where
         P: KindPeer,
         M: OutboundMessage<Binary>
-            + Message<Sender = P, Exchange = StreamResponse<(), (), I, P::Failure>>
+            + Message<Sender = P, Exchange: Exchange<Handle = ResponseStream<(), (), I, P::Failure>>>
             + Send
             + 'static,
         I: Send + 'static,
@@ -336,7 +337,7 @@ impl WorkerManager {
     where
         P: KindPeer,
         M: OutboundMessage<Binary>
-            + Message<Sender = P, Exchange = StreamResponse<(), (), I, P::Failure>>
+            + Message<Sender = P, Exchange: Exchange<Handle = ResponseStream<(), (), I, P::Failure>>>
             + Send
             + 'static,
         I: Clone + Send + 'static,
@@ -370,7 +371,7 @@ impl WorkerManager {
     where
         P: KindPeer,
         M: OutboundMessage<Binary>
-            + Message<Sender = P, Exchange = ValueResponse<T, P::Failure>>
+            + Message<Sender = P, Exchange: Exchange<Handle = PendingResponse<T, P::Failure>>>
             + Send
             + 'static,
         T: Clone + Send + 'static,

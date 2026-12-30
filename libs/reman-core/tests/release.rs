@@ -75,22 +75,30 @@ fn should_not_release_a_project_named_none() {
 }
 
 #[test]
-fn should_prefix_a_dependency_note_with_the_project_it_was_made_in() {
+fn should_list_a_change_by_title_under_the_dependency_it_was_made_in() {
     let fixture = create_diamond();
 
-    fixture.write_change_file("core", &[("core", "minor")], "Faster lookups.");
+    fixture.write_change_file(
+        "core",
+        &[("core", "minor")],
+        "Faster lookups.\n\nThe index is sorted.",
+    );
     apply(&fixture.repository());
 
-    let changelog = fixture.read_file("rs/app/CHANGELOG.md");
-
     assert_eq!(
-        changelog,
-        "# app\n\n## 0.1.1 · 2026-02-02\n\n### Patch changes\n\n- core: Faster lookups.\n"
+        (
+            fixture.read_file("rs/core/CHANGELOG.md"),
+            fixture.read_file("rs/app/CHANGELOG.md")
+        ),
+        (
+            "# core\n\n## 0.2.0 · 2026-02-02\n\n### Minor changes\n\n- Faster lookups.\n\n  The index is sorted.\n".to_owned(),
+            "# app\n\n## 0.1.1 · 2026-02-02\n\n### Dependencies\n\n- Update `core` 0.1.0 to 0.2.0 with the following changes:\n  - Faster lookups.\n- Update `left` 0.1.0 to 0.1.1, `right` 0.1.0 to 0.1.1.\n".to_owned()
+        )
     );
 }
 
 #[test]
-fn should_write_a_change_reaching_a_project_twice_once() {
+fn should_list_a_change_of_two_dependencies_once() {
     let fixture = create_diamond();
 
     fixture.write_change_file(
@@ -104,7 +112,52 @@ fn should_write_a_change_reaching_a_project_twice_once() {
 
     assert_eq!(
         changelog,
-        "# app\n\n## 0.1.1 · 2026-02-02\n\n### Patch changes\n\n- left, right: Both sides.\n"
+        "# app\n\n## 0.1.1 · 2026-02-02\n\n### Dependencies\n\n- Update `left` 0.1.0 to 0.1.1, `right` 0.1.0 to 0.1.1 with the following changes:\n  - Both sides.\n"
+    );
+}
+
+#[test]
+fn should_not_repeat_a_change_of_the_project_under_its_dependency() {
+    let fixture = create_diamond();
+
+    fixture
+        .write_change_file("shared", &[("core", "patch"), ("left", "patch")], "Shared.")
+        .write_change_file("sorted", &[("core", "patch")], "Sorted.");
+    apply(&fixture.repository());
+
+    let changelog = fixture.read_file("rs/left/CHANGELOG.md");
+
+    assert_eq!(
+        changelog,
+        "# left\n\n## 0.1.1 · 2026-02-02\n\n### Patch changes\n\n- Shared.\n\n### Dependencies\n\n- Update `core` 0.1.0 to 0.1.1 with the following changes:\n  - Sorted.\n"
+    );
+}
+
+#[test]
+fn should_omit_the_versions_of_dependencies_in_the_version_group_of_the_project() {
+    let fixture = create_diamond();
+
+    fixture
+        .write_file(
+            "reman.toml",
+            &format!(
+                "{}\n[version-groups.all]\nprojects = [\"rs/*\"]\n",
+                RepositoryFixture::ROOT_FILE
+            ),
+        )
+        .commit()
+        .write_change_file("left", &[("left", "patch")], "Left.");
+    apply(&fixture.repository());
+
+    assert_eq!(
+        (
+            fixture.read_file("rs/app/CHANGELOG.md"),
+            fixture.read_file("rs/core/CHANGELOG.md")
+        ),
+        (
+            "# app\n\n## 0.1.1 · 2026-02-02\n\n### Dependencies\n\n- Update `left` with the following changes:\n  - Left.\n".to_owned(),
+            "# core\n\n## 0.1.1 · 2026-02-02\n\nNo changes in this package.\n".to_owned()
+        )
     );
 }
 

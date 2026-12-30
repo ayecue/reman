@@ -7,7 +7,7 @@ fn should_serve_github_with_its_token_origins() {
     let worker = TestWorker::start("reman-github", env!("CARGO_BIN_EXE_reman-github")).unwrap();
     let description = worker.describe();
 
-    assert_eq!(worker.list_protocols(), ["reman-host 1.0"]);
+    assert_eq!(worker.list_protocols(), ["reman-host 2.0"]);
 
     assert_eq!(
         worker.list_names(),

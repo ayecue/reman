@@ -206,7 +206,7 @@ fn should_raise_every_inheriting_crate_to_the_group_s_highest_level() {
     assert!(
         fixture
             .read_file("rs/extra/CHANGELOG.md")
-            .contains("- core, left: Core."),
+            .contains("\n\nNo changes in this package.\n"),
         "{}",
         fixture.read_file("rs/extra/CHANGELOG.md")
     );

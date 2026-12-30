@@ -1,5 +1,5 @@
 use anyhow::{Context, anyhow};
-use duplex_driver_process::ResponseWriter;
+use duplex_channel::ResponseWriter;
 use reman_es_core::{Ecosystem, PackageDiscovery, SlashPath};
 use reman_protocol_provider::ecosystem_provider::{
     CheckOptions, CheckOptionsResponse, CreateLockCommand, CreateLockCommandResponse,

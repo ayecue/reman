@@ -149,11 +149,11 @@ fn should_describe_what_the_worker_serves_on_reman_worker() {
                 .map(|protocol| format!("{} {}.{}", protocol.name, protocol.major, protocol.minor))
                 .collect::<Vec<_>>(),
             [
-                "reman-ecosystem 1.0",
-                "reman-package-manager 1.0",
-                "reman-registry 1.0",
-                "reman-vcs 1.0",
-                "reman-host 1.0"
+                "reman-ecosystem 2.0",
+                "reman-package-manager 2.0",
+                "reman-registry 2.0",
+                "reman-vcs 2.0",
+                "reman-host 2.0"
             ]
         );
         assert_eq!(description.ecosystems, EcosystemFake::describe());
@@ -170,7 +170,7 @@ fn should_stop_naming_the_worker_and_protocol_when_a_described_protocol_doesnt_o
         worker_provider::DescribeResponse {
             protocols: vec![worker_provider::ProtocolVersion {
                 name: "reman-vcs".to_owned(),
-                major: 1,
+                major: 2,
                 minor: 0,
             }],
             ecosystems: Vec::new(),
@@ -289,7 +289,7 @@ fn should_stop_naming_a_worker_that_serves_no_reman_worker() {
     assert!(
         format!("{error:#}").starts_with(
             "the worker silent (in this process) gave no response to the description on reman-worker: didn't \
-             accept its channel within 10 s; a reman 1.0 worker serves it"
+             accept its channel within 10 s; a reman 2.0 worker serves it"
         ),
         "{error:#}"
     );
@@ -314,7 +314,7 @@ fn should_fail_a_call_that_names_what_the_worker_doesnt_serve() {
             .await;
 
         match response {
-            Err(duplex_core::Error::Failure(ecosystem_client::Failure::Unknown { name })) => {
+            Err(duplex_transport::Error::Failure(ecosystem_client::Failure::Unknown { name })) => {
                 assert_eq!(name, "go");
             }
             other => panic!("expected the failure `Unknown`, got {other:?}"),

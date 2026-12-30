@@ -8,7 +8,7 @@ use reman_worker_test_support::TestWorker;
 fn should_serve_git() {
     let worker = TestWorker::start("reman-git", env!("CARGO_BIN_EXE_reman-git")).unwrap();
 
-    assert_eq!(worker.list_protocols(), ["reman-vcs 1.0"]);
+    assert_eq!(worker.list_protocols(), ["reman-vcs 2.0"]);
 
     assert_eq!(
         worker.list_names(),

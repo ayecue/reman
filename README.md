@@ -51,7 +51,7 @@ requests for it, only to the origins the worker declares. See [workers.md](docs/
 - [Workers](docs/workers.md): the five worker kinds and their protocols, the worker lifecycle, tokens and requests.
 - [Writing a worker](docs/writing-workers.md): the traits, a worker program, tests.
 - [Distributing workers](docs/distribution.md): catalogs, `reman.lock`, the `reman workers` commands, the store.
-- [Releasing reman](docs/releasing.md): its version group, the release workflow with its binaries, workers and
+- [Releasing reman](docs/releasing.md): its crates' versions, the release workflow with its binaries, workers and
   catalog, trusted publishing, and how reman's own repository runs the workers of its commit.
 
 ## Crates
@@ -63,7 +63,8 @@ reman-cli ──► reman-core ──► reman-worker-manager ──► reman-pr
 reman-worker ──► reman-protocol-provider (a feature per kind) ────────────────┘
      └──► reman-es-core, and per feature reman-pm-core, reman-vcs-core, reman-host-core, reman-http
 
-The protocol crates build on typeport's duplex-core; reman-worker-manager and reman-worker on duplex-driver-stream.
+The protocol crates build on typeport's duplex-client and duplex-provider; reman-worker-manager on
+duplex-client-driver-worker, and reman-worker on duplex-provider-driver-worker.
 
 apps/reman-rust ─────── reman-worker + reman-es-rust, reman-pm-cargo
 apps/reman-typescript ─ reman-worker + reman-es-typescript, reman-pm-npm, reman-pm-pnpm
@@ -90,7 +91,7 @@ apps/reman-github ───── reman-worker + reman-host-github
 
 ## Development
 
-reman builds on [typeport](https://github.com/ayecue/typeport)'s `duplex-core` and `duplex-driver-stream` for the
+reman builds on [typeport](https://github.com/ayecue/typeport)'s `duplex-client` and `duplex-provider` crates for the
 worker protocols, from crates.io.
 
 reman manages its own repository: the root [`reman.toml`](reman.toml) declares the Cargo workspace and its projects,
@@ -109,7 +110,7 @@ cargo reman show reman-cli
 ```
 
 The `histories` and `bindings` lint tasks run the `typeport` command, which
-`cargo install typeport-cli --version 0.6.0 --locked` installs. op-lint, a naming and comment linter, runs separately
+`cargo install typeport-cli --version 1.0.1 --locked` installs. op-lint, a naming and comment linter, runs separately
 from its own checkout: `cargo run --manifest-path ../op-lint/Cargo.toml -p op-lint -- --root "$PWD"`.
 
 ## License

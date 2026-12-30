@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::SystemTime;
 
 use anyhow::{Context, Result, bail};
-use duplex_core::{NextMessage, StreamResponder};
+use duplex_channel::{NextMessage, StreamResponder};
 use reman_http::{
     HttpBody, HttpClient, HttpRequest, HttpResponse, Origin, RetryNotice, RetryPolicy,
 };

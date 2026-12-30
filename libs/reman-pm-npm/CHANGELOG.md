@@ -1,5 +1,18 @@
 # reman-pm-npm
 
+## 1.3.1 · 2026-12-30
+
+### Patch changes
+
+- Publishing to npm uses only the authentication that reman sends.
+
+  The fallback that chose between a token and the CI's identity from the environment is removed. Only `reman-package-manager` 1.0 needed it.
+
+### Dependencies
+
+- Update `reman-pm-core` 1.3.0 to 2.0.0 with the following changes:
+  - reman and its workers use typeport 1.0, and every worker protocol is now at 2.0.
+
 ## 1.3.0 · 2026-12-23
 
 ### Patch changes

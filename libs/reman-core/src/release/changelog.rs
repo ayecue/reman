@@ -1,10 +1,12 @@
 use std::ops::Range;
+use std::path::Path;
 
+use indexmap::IndexMap;
 use jiff::civil::Date;
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 
 use crate::changes::Level;
-use crate::release::plan::Release;
+use crate::release::plan::{DependencyUpdate, Release};
 use crate::repository::Repository;
 
 pub struct Changelog<'a> {
@@ -99,7 +101,7 @@ impl Release {
             let notes = self
                 .notes
                 .iter()
-                .filter(|note| note.level.max(Level::Patch) == level)
+                .filter(|note| note.level == level)
                 .collect::<Vec<_>>();
 
             if notes.is_empty() {
@@ -109,19 +111,9 @@ impl Release {
             text.push_str(&format!("\n### {}\n\n", level.heading()));
 
             for note in notes {
-                let prefix = note
-                    .through
-                    .iter()
-                    .map(|node| repository.display_name(*node))
-                    .collect::<Vec<_>>();
                 let mut lines = note.text.lines();
-                let first = lines.next().unwrap_or_default();
 
-                if prefix.is_empty() {
-                    text.push_str(&format!("- {first}\n"));
-                } else {
-                    text.push_str(&format!("- {}: {first}\n", prefix.join(", ")));
-                }
+                text.push_str(&format!("- {}\n", lines.next().unwrap_or_default()));
 
                 for line in lines {
                     if line.trim().is_empty() {
@@ -130,6 +122,60 @@ impl Release {
                         text.push_str(&format!("  {line}\n"));
                     }
                 }
+            }
+        }
+
+        if !self.dependencies.is_empty() {
+            text.push_str("\n### Dependencies\n\n");
+            text.push_str(&self.list_dependencies(repository));
+        }
+
+        if self.notes.is_empty() && self.dependencies.is_empty() {
+            text.push_str("\nNo changes in this package.\n");
+        }
+
+        text
+    }
+
+    /// Dependencies with the same changes share an entry.
+    fn list_dependencies(&self, repository: &Repository) -> String {
+        let mut updates_by_changes = IndexMap::<Vec<&Path>, Vec<&DependencyUpdate>>::new();
+
+        for update in &self.dependencies {
+            let changes = update
+                .notes
+                .iter()
+                .map(|note| note.change.as_path())
+                .collect();
+
+            updates_by_changes.entry(changes).or_default().push(update);
+        }
+
+        let mut text = String::new();
+
+        for updates in updates_by_changes.values() {
+            let names = updates
+                .iter()
+                .map(|update| {
+                    let name = repository.display_name(update.node);
+
+                    match &update.versions {
+                        Some((previous, version)) => format!("`{name}` {previous} to {version}"),
+                        None => format!("`{name}`"),
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            let titles = updates[0].notes.iter().map(|note| &note.title);
+
+            if titles.len() == 0 {
+                text.push_str(&format!("- Update {names}.\n"));
+            } else {
+                text.push_str(&format!("- Update {names} with the following changes:\n"));
+            }
+
+            for title in titles {
+                text.push_str(&format!("  - {title}\n"));
             }
         }
 

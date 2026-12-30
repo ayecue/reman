@@ -1,7 +1,7 @@
 [package]
 name = "reman-es-typescript"
 description = "The TypeScript ecosystem: package.json packages, their versions and the default package scripts"
-version.workspace = true
+version = "1.3.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

@@ -1,12 +1,9 @@
-/// Generated from `reman-package-manager` 1.0 as reman 1.0.0 used it.
-#[rustfmt::skip]
-#[path = "generated/package_manager_client_v1_0.rs"]
-pub mod package_manager_client_v1_0;
-
 use std::path::Path;
 
-use duplex_core::{Channel, ChannelOptions};
-use duplex_driver_process::{Command, Process};
+use duplex_channel::ChannelOptions;
+use duplex_client::Client;
+use duplex_client_driver_stream::StreamDriver;
+use duplex_client_driver_worker::process::{ClientProcess, Command, Process};
 use reman_protocol_client::package_manager_client;
 use reman_schema::reman::{Package, PublishPackage, PublishPlan};
 
@@ -18,42 +15,14 @@ impl PublishWorker {
     const IDENTITY_VARIABLE: &str = "ACTIONS_ID_TOKEN_REQUEST_URL";
     const OUTPUT: &str = "/tmp/out";
 
-    pub fn request_plan_1_0(&self) -> Vec<String> {
-        use package_manager_client_v1_0 as client;
-
-        self.run_worker(|process, root| async move {
-            let channel = Channel::<client::Reman, _>::open(
-                process.transport(),
-                ChannelOptions::default(),
-                &client::Session { root },
-            )
-            .unwrap();
-
-            channel
-                .send(&client::CreatePublishPlan {
-                    package_manager: "npm".into(),
-                    registry: "npm".into(),
-                    workspace: "".into(),
-                    packages: vec![Self::create_package()].into(),
-                    output: Self::OUTPUT.into(),
-                })
-                .unwrap()
-                .await
-                .unwrap()
-                .plan
-        })
-    }
-
-    pub fn request_plan_1_1(&self, uses_token: bool, uses_identity: bool) -> Vec<String> {
+    pub fn request_plan(&self, uses_token: bool, uses_identity: bool) -> Vec<String> {
         use package_manager_client as client;
 
         self.run_worker(move |process, root| async move {
-            let channel = Channel::<client::Reman, _>::open(
-                process.transport(),
-                ChannelOptions::default(),
-                &client::Session { root },
-            )
-            .unwrap();
+            let channel =
+                Client::<client::Reman, _>::new(process.transport(), ChannelOptions::default())
+                    .open(&client::Session { root })
+                    .unwrap();
 
             channel
                 .send(&client::CreatePublishPlan {
@@ -74,7 +43,7 @@ impl PublishWorker {
 
     fn run_worker<F: Future<Output = PublishPlan>>(
         &self,
-        send: impl FnOnce(Process, String) -> F,
+        send: impl FnOnce(Process<StreamDriver<ClientProcess>>, String) -> F,
     ) -> Vec<String> {
         let root = tempfile::tempdir().unwrap();
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -83,15 +52,15 @@ impl PublishWorker {
             .unwrap();
         let plan = tokio::task::LocalSet::new().block_on(&runtime, async {
             let command = Command::new(env!("CARGO_BIN_EXE_reman-typescript"))
-                .current_dir(root.path())
-                .env_clear();
+                .set_current_dir(root.path())
+                .clear_env();
             let command = match self.identity {
-                Some(url) => command.env(Self::IDENTITY_VARIABLE, url),
+                Some(url) => command.set_env(Self::IDENTITY_VARIABLE, url),
                 None => command,
             };
 
             send(
-                command.spawn().unwrap(),
+                command.prepare(ClientProcess).unwrap().start().unwrap(),
                 root.path().to_string_lossy().into_owned(),
             )
             .await

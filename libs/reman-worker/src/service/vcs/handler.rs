@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use duplex_driver_process::ResponseWriter;
+use duplex_channel::ResponseWriter;
 use reman_es_core::{PathExt, SlashPath};
 use reman_protocol_provider::vcs_provider::{
     Ancestry, ChangedPaths, CheckAncestors, Failure, FileHistorySpan, FileText, FindLastCommits,

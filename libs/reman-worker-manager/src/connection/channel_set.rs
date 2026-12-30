@@ -4,17 +4,18 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
-use duplex_core::{Channel, ChannelOptions, ConnectionState, Peer, ProtocolCodec, Transport};
-use duplex_driver_process::Process;
-use duplex_driver_stream::StreamDriver;
+use duplex_channel::ChannelOptions;
+use duplex_client::{Client, ClientChannel, ClientState};
+use duplex_client_driver_worker::process::Process;
+use duplex_core::{ClientSide, Peer};
 use reman_protocol_client::{
     ecosystem_client, host_client, package_manager_client, registry_client, vcs_client,
     worker_client,
 };
-use typecast_binary::Binary;
 
 use super::super::credential::CredentialSet;
 use super::super::kind::WorkerKind;
+use super::WorkerDriver;
 use super::peer::KindPeer;
 use super::response::{CallEnd, Response};
 
@@ -24,11 +25,12 @@ pub struct ChannelSet {
     pub(super) credentials: CredentialSet,
     pub(super) version_refusal: Arc<Mutex<Option<String>>>,
     kinds: OnceCell<Vec<WorkerKind>>,
-    pub(super) ecosystem: OnceCell<Channel<ecosystem_client::Reman, StreamDriver>>,
-    pub(super) package_manager: OnceCell<Channel<package_manager_client::Reman, StreamDriver>>,
-    pub(super) registry: OnceCell<Channel<registry_client::Reman, StreamDriver>>,
-    pub(super) vcs: OnceCell<Channel<vcs_client::Reman, StreamDriver>>,
-    pub(super) host: OnceCell<Channel<host_client::Reman, StreamDriver>>,
+    pub(super) ecosystem: OnceCell<ClientChannel<ecosystem_client::Reman, WorkerDriver>>,
+    pub(super) package_manager:
+        OnceCell<ClientChannel<package_manager_client::Reman, WorkerDriver>>,
+    pub(super) registry: OnceCell<ClientChannel<registry_client::Reman, WorkerDriver>>,
+    pub(super) vcs: OnceCell<ClientChannel<vcs_client::Reman, WorkerDriver>>,
+    pub(super) host: OnceCell<ClientChannel<host_client::Reman, WorkerDriver>>,
 }
 
 impl ChannelSet {
@@ -57,13 +59,14 @@ impl ChannelSet {
 
     pub(super) async fn request_description(
         &self,
-        process: &Process,
+        process: &Process<WorkerDriver>,
     ) -> Response<worker_client::DescribeResponse, worker_client::Failure> {
-        let channel = match Channel::<worker_client::Reman, _>::open(
-            process.transport(),
-            ChannelOptions::default(),
-            &(),
-        ) {
+        let client =
+            Client::<worker_client::Reman, _>::new(process.transport(), ChannelOptions::default());
+
+        self.record_version_refusal(&client);
+
+        let channel = match client.connect() {
             Ok(channel) => channel,
             Err(error) => {
                 return Response::End(CallEnd::new(
@@ -76,7 +79,7 @@ impl ChannelSet {
         if let Err(reason) = Self::wait_for_connection(&channel).await {
             return Response::End(CallEnd::new(
                 process,
-                format!("{reason}; a reman 1.0 worker serves it"),
+                format!("{reason}; a reman 2.0 worker serves it"),
             ));
         }
 
@@ -96,24 +99,24 @@ impl ChannelSet {
 
                 Response::Value(response)
             }
-            Err(duplex_core::Error::Failure(failure)) => Response::Failure(failure),
+            Err(duplex_transport::Error::Failure(failure)) => Response::Failure(failure),
             Err(error) => Response::End(CallEnd::explain(process, error).await),
         }
     }
 
     pub(super) async fn open<P: KindPeer>(
         &self,
-        process: &Process,
-    ) -> Result<&Channel<P, StreamDriver>, CallEnd> {
-        self.find_channel::<P>(process.transport())
+        process: &Process<WorkerDriver>,
+    ) -> Result<&ClientChannel<P, WorkerDriver>, CallEnd> {
+        self.find_channel::<P>(process)
             .await
             .map_err(|error| CallEnd::new(process, format!("{error:#}")))
     }
 
     async fn find_channel<P: KindPeer>(
         &self,
-        transport: &Transport<StreamDriver>,
-    ) -> Result<&Channel<P, StreamDriver>> {
+        process: &Process<WorkerDriver>,
+    ) -> Result<&ClientChannel<P, WorkerDriver>> {
         let cell = P::find_channel(self);
 
         if cell.get().is_none() {
@@ -127,18 +130,14 @@ impl ChannelSet {
                 bail!("it doesn't describe the protocol {protocol}");
             }
 
-            let channel = P::open(transport, &self.root)
-                .with_context(|| format!("opening the channel of {protocol}"))?;
-            let version_refusal = Arc::clone(&self.version_refusal);
+            let mut client = Client::new(process.transport(), ChannelOptions::default());
 
-            channel.subscribe_failure(move |failure| {
-                if let Some(version) = failure.version_refusal() {
-                    *version_refusal
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner()) = Some(version.to_string());
-                }
-            });
-            P::attach_router(&channel, self.credentials.scope(self.worker, P::KIND));
+            self.record_version_refusal(&client);
+            P::attach_router(&mut client, self.credentials.scope(self.worker, P::KIND));
+
+            let channel = P::open(client, &self.root)
+                .with_context(|| format!("opening the channel of {protocol}"))?;
+
             Self::wait_for_connection(&channel)
                 .await
                 .map_err(|reason| anyhow!("it describes the protocol {protocol}, but {reason}"))?;
@@ -149,10 +148,21 @@ impl ChannelSet {
         Ok(cell.get().expect("the channel is set above"))
     }
 
-    async fn wait_for_connection<P: Peer>(channel: &Channel<P, StreamDriver>) -> Result<(), String>
-    where
-        P::Protocol: ProtocolCodec<Binary>,
-    {
+    fn record_version_refusal<P: Peer<Side = ClientSide>>(&self, client: &Client<P, WorkerDriver>) {
+        let version_refusal = Arc::clone(&self.version_refusal);
+
+        client.subscribe_failure(move |failure| {
+            if let Some(version) = failure.version_refusal() {
+                *version_refusal
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = Some(version.to_string());
+            }
+        });
+    }
+
+    async fn wait_for_connection<P: Peer<Side = ClientSide>>(
+        channel: &ClientChannel<P, WorkerDriver>,
+    ) -> Result<(), String> {
         let (sender, receiver) = tokio::sync::oneshot::channel();
         let sender = Rc::new(RefCell::new(Some(sender)));
         let settle = move |outcome: Result<(), String>| {
@@ -172,7 +182,7 @@ impl ChannelSet {
             }),
         ];
         let outcome = match channel.state() {
-            ConnectionState::Active(_) => Ok(()),
+            ClientState::Active(_) => Ok(()),
             _ => match tokio::time::timeout(Self::OPEN_WAIT, receiver).await {
                 Ok(outcome) => outcome.unwrap_or_else(|_| Err("its channel stopped".to_owned())),
                 Err(_) => Err(format!(

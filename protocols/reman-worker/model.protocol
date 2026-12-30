@@ -1,4 +1,4 @@
-use core 1.0;
+use core 2.0;
 use reman;
 
 /// What a worker serves. Every worker serves this protocol; reman opens it first whenever it starts a worker, over the

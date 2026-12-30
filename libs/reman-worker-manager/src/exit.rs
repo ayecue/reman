@@ -1,7 +1,7 @@
 use std::fmt;
 use std::process::ExitStatus;
 
-use duplex_driver_process::Exit;
+use duplex_client_driver_worker::process::Exit;
 
 /// How a process ended, in the same words on every system; the standard library writes `exit status: 1` on Unix and
 /// `exit code: 1` on Windows.

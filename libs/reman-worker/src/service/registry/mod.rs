@@ -2,8 +2,8 @@ mod handler;
 
 use std::sync::Arc;
 
-use duplex_core::{NextMessage, PendingConnection, Responder, StreamResponder};
-use duplex_driver_process::HandlerThread;
+use duplex_channel::{HandlerThread, NextMessage, Responder, StreamResponder};
+use duplex_provider::PendingConnection;
 use reman_pm_core::Registry;
 use reman_protocol_provider::registry_provider::{
     self, ClassifyUploadFailure, ClassifyUploadFailureResponse, Failure, LookUpProgress,

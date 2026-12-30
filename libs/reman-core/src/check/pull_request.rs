@@ -210,6 +210,7 @@ impl Check<'_> {
                     version: start.clone(),
                     level: Level::None,
                     notes: Vec::new(),
+                    dependencies: Vec::new(),
                 })
             })
             .collect()

@@ -1,7 +1,7 @@
 [package]
 name = "reman-pm-npm"
 description = "npm: package.json workspaces, package-lock.json versions, package scripts, and npm's registry, which npm publish uploads to"
-version.workspace = true
+version = "1.3.1"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

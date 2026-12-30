@@ -2,9 +2,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, anyhow};
-use duplex_core::{Channel, Peer};
-use duplex_driver_process::ResponseWriter;
-use duplex_driver_stream::StreamDriver;
+use duplex_channel::{ResponseWriter, WeakChannel};
+use duplex_core::Peer;
 use duplex_tokio::{CallStream, LocalCaller};
 use reman_http::{
     AuthorizedClient, HttpBody, HttpRequest, HttpResponse, RetryListener, RetryNotice,
@@ -15,15 +14,17 @@ use reman_protocol_provider::host_provider;
 use reman_protocol_provider::registry_provider;
 use reman_schema::reman::{self, HttpHeader};
 
+use super::WorkerDriver;
+
 pub struct RemanClient<P: RequestPeer> {
-    caller: LocalCaller<Channel<P, StreamDriver>>,
+    caller: LocalCaller<WeakChannel<P, WorkerDriver>>,
     credential: String,
     listener: RetryListener,
 }
 
 pub trait RequestPeer: Peer + Sized + 'static {
     fn send_request(
-        caller: &LocalCaller<Channel<Self, StreamDriver>>,
+        caller: &LocalCaller<WeakChannel<Self, WorkerDriver>>,
         request: reman::HttpRequest,
     ) -> CallStream<RetryNotice, Result<reman::HttpResponse, String>>;
 }
@@ -32,7 +33,7 @@ impl<P: RequestPeer> RemanClient<P> {
     const WAIT_CAPACITY: usize = 4;
 
     /// The channel's thread must run a `LocalSet`.
-    pub fn new(channel: Channel<P, StreamDriver>) -> Self {
+    pub fn new(channel: WeakChannel<P, WorkerDriver>) -> Self {
         RemanClient {
             caller: LocalCaller::serve(channel),
             credential: String::new(),
@@ -142,13 +143,15 @@ macro_rules! request_peer {
         #[cfg(feature = $feature)]
         impl RequestPeer for $protocol::Worker {
             fn send_request(
-                caller: &LocalCaller<Channel<Self, StreamDriver>>,
+                caller: &LocalCaller<WeakChannel<Self, WorkerDriver>>,
                 request: reman::HttpRequest,
             ) -> CallStream<RetryNotice, Result<reman::HttpResponse, String>> {
                 caller.call_stream(
                     RemanClient::<Self>::WAIT_CAPACITY,
                     move |channel, writer| async move {
                         let mut stream = channel
+                            .upgrade()
+                            .ok_or("the channel is closed")?
                             .send(&$protocol::SendRequest { request })
                             .map_err(|error| error.to_string())?;
 

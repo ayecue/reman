@@ -12,12 +12,12 @@ complete, so a repository names a catalog by a URL that follows the newest relea
   "workers": [
     {
       "name": "reman-typescript",
-      "version": "1.0.0",
-      "protocols": { "reman-ecosystem": "1.0", "reman-package-manager": "1.1", "reman-registry": "1.0" },
+      "version": "2.0.0",
+      "protocols": { "reman-ecosystem": "2.0", "reman-package-manager": "2.0", "reman-registry": "2.0" },
       "serves": { "ecosystem": ["typescript"], "package-manager": ["npm", "pnpm"], "registry": ["npm"] },
       "targets": {
         "aarch64-apple-darwin": {
-          "url": "https://github.com/ayecue/reman/releases/download/v1.0.0/reman-typescript-aarch64-apple-darwin",
+          "url": "https://github.com/ayecue/reman/releases/download/v2.0.0/reman-typescript-aarch64-apple-darwin",
           "sha256": "65d6…"
         }
       }
@@ -91,16 +91,16 @@ reman = "https://github.com/ayecue/reman/releases/latest/download/reman-catalog.
 
 [workers.reman-git]
 catalog = "reman"
-version = "1.0.0"
+version = "2.0.0"
 
 [workers.reman-git.protocols]
-reman-vcs = "1.0"
+reman-vcs = "2.0"
 
 [workers.reman-git.serves]
 version-control = ["git"]
 
 [workers.reman-git.targets.aarch64-apple-darwin]
-url = "https://github.com/ayecue/reman/releases/download/v1.0.0/reman-git-aarch64-apple-darwin"
+url = "https://github.com/ayecue/reman/releases/download/v2.0.0/reman-git-aarch64-apple-darwin"
 sha256 = "65d6…"
 ```
 

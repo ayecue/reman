@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use reman_es_core::{PathExt, VersionSource};
+use indexmap::IndexMap;
+use reman_es_core::{PathExt, Scope, VersionSource};
 
 use crate::changes::{ChangeFile, Level, ReleaseRecord};
 use crate::repository::{Node, Repository};
@@ -12,6 +13,7 @@ use crate::repository::{Node, Repository};
 pub struct Change {
     pub path: PathBuf,
     pub levels: Vec<(usize, Level)>,
+    pub title: String,
     pub note: String,
 }
 
@@ -27,6 +29,18 @@ pub struct Release {
     pub previous: String,
     pub version: String,
     pub level: Level,
+    /// The changes that name the project.
+    pub notes: Vec<Note>,
+    pub dependencies: Vec<DependencyUpdate>,
+}
+
+/// A direct or transitive dependency released together with a project.
+#[derive(Clone, Debug)]
+pub struct DependencyUpdate {
+    pub node: usize,
+    /// `None` when the dependency shares the project's version group or retains its version.
+    pub versions: Option<(String, String)>,
+    /// The changes that name the dependency but not the project.
     pub notes: Vec<Note>,
 }
 
@@ -45,7 +59,7 @@ enum VersionStart {
 #[derive(Clone, Debug)]
 pub struct Note {
     pub level: Level,
-    pub through: Vec<usize>,
+    pub title: String,
     pub text: String,
     pub change: PathBuf,
 }
@@ -95,45 +109,31 @@ impl Change {
         Ok(Change {
             path: file.path.clone(),
             levels,
+            title: file.title().unwrap_or_else(|| file.note.clone()),
             note: file.note.clone(),
         })
     }
 
-    fn notes(&self, repository: &Repository) -> BTreeMap<usize, Note> {
-        let levels = self.levels.iter().copied().collect::<BTreeMap<_, _>>();
-        let mut reach: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    fn releasing_levels(&self) -> impl Iterator<Item = (usize, Level)> + '_ {
+        self.levels
+            .iter()
+            .copied()
+            .filter(|(_, level)| *level != Level::None)
+    }
 
-        for (&node, _) in levels.iter().filter(|(_, level)| **level != Level::None) {
-            for dependent in repository.collect_release_closure([node]) {
-                reach.entry(dependent).or_default().insert(node);
-            }
-        }
-
-        reach
+    /// The projects the change releases: the ones it names, their dependents and the members of their version groups.
+    fn find_released_projects(&self, repository: &Repository) -> Vec<usize> {
+        repository
+            .collect_release_closure(self.releasing_levels().map(|(node, _)| node))
             .into_iter()
-            .filter(|(node, _)| repository.nodes[*node].is_project())
-            .map(|(node, through)| {
-                let note = match levels
-                    .get(&node)
-                    .copied()
-                    .filter(|level| *level > Level::None)
-                {
-                    Some(level) => self.note(level, Vec::new()),
-                    None => self.note(
-                        Level::Patch,
-                        through.into_iter().filter(|other| *other != node).collect(),
-                    ),
-                };
-
-                (node, note)
-            })
+            .filter(|node| repository.nodes[*node].is_project())
             .collect()
     }
 
-    fn note(&self, level: Level, through: Vec<usize>) -> Note {
+    fn note(&self, level: Level) -> Note {
         Note {
             level,
-            through,
+            title: self.title.clone(),
             text: self.note.clone(),
             change: self.path.clone(),
         }
@@ -179,8 +179,12 @@ impl Plan {
         let mut notes: BTreeMap<usize, Vec<Note>> = BTreeMap::new();
 
         for change in changes {
-            for (node, note) in change.notes(repository) {
-                notes.entry(node).or_default().push(note);
+            for node in change.find_released_projects(repository) {
+                notes.entry(node).or_default();
+            }
+
+            for (node, level) in change.releasing_levels() {
+                notes.entry(node).or_default().push(change.note(level));
             }
         }
 
@@ -193,6 +197,7 @@ impl Plan {
         }
 
         Self::raise_version_groups(repository, &mut releases);
+        Self::add_dependency_updates(repository, &mut releases);
 
         let plan = Plan {
             releases,
@@ -278,6 +283,17 @@ impl Plan {
         }
     }
 
+    fn add_dependency_updates(repository: &Repository, releases: &mut [Release]) {
+        let updates = releases
+            .iter()
+            .map(|release| release.find_dependency_updates(repository, releases))
+            .collect::<Vec<_>>();
+
+        for (release, updates) in releases.iter_mut().zip(updates) {
+            release.dependencies = updates;
+        }
+    }
+
     pub fn find_version_group_conflicts(
         &self,
         repository: &Repository,
@@ -350,11 +366,7 @@ impl Plan {
 
         for release in &self.releases {
             let node = &repository.nodes[release.node];
-            let reasons = release
-                .notes
-                .iter()
-                .map(|note| note.reason(repository))
-                .collect::<Vec<_>>();
+            let reasons = release.describe_reasons(repository);
 
             let _ = writeln!(
                 text,
@@ -393,7 +405,7 @@ impl Release {
             .iter()
             .map(|note| note.level)
             .max()
-            .unwrap_or(Level::None);
+            .unwrap_or(Level::Patch);
         let record_version = record.and_then(|record| record.versions.get(&package.id));
         let current = package
             .package
@@ -422,6 +434,7 @@ impl Release {
                             version: current,
                             level,
                             notes,
+                            dependencies: Vec::new(),
                         });
                     }
                     (VersionStart::Manifest, _) => current,
@@ -445,23 +458,81 @@ impl Release {
             version,
             level,
             notes,
+            dependencies: Vec::new(),
         })
     }
-}
 
-impl Note {
-    fn reason(&self, repository: &Repository) -> String {
-        match self.through.as_slice() {
-            [] => format!("{} ({})", self.change.to_slash(), self.level),
-            through => {
-                let names = through
+    /// A dependency without changes of its own is listed only when the project depends on it directly and its version
+    /// isn't the project's: the changes behind its update are listed with the dependency they were made in.
+    fn find_dependency_updates(
+        &self,
+        repository: &Repository,
+        releases: &[Release],
+    ) -> Vec<DependencyUpdate> {
+        let scopes = [Scope::Normal];
+        let closure = repository.collect_dependency_closure(self.node, &scopes);
+        let direct_dependencies = repository
+            .dependencies(self.node, &scopes)
+            .collect::<BTreeSet<_>>();
+        let group = repository.nodes[self.node].version_group.as_ref();
+
+        releases
+            .iter()
+            .filter(|release| closure.contains(&release.node))
+            .filter_map(|release| {
+                let notes = release
+                    .notes
                     .iter()
-                    .map(|node| repository.display_name(*node))
+                    .filter(|note| self.notes.iter().all(|own| own.change != note.change))
+                    .cloned()
                     .collect::<Vec<_>>();
+                let shares_version = group.is_some()
+                    && repository.nodes[release.node].version_group.as_ref() == group;
+                let versions = (!shares_version && release.version != release.previous)
+                    .then(|| (release.previous.clone(), release.version.clone()));
+                let is_listed = !notes.is_empty()
+                    || (versions.is_some() && direct_dependencies.contains(&release.node));
 
-                format!("{} through {}", self.change.to_slash(), names.join(", "))
+                is_listed.then_some(DependencyUpdate {
+                    node: release.node,
+                    versions,
+                    notes,
+                })
+            })
+            .collect()
+    }
+
+    fn describe_reasons(&self, repository: &Repository) -> Vec<String> {
+        let mut reasons = self
+            .notes
+            .iter()
+            .map(|note| format!("{} ({})", note.change.to_slash(), note.level))
+            .collect::<Vec<_>>();
+        let mut names_by_change = IndexMap::<&Path, Vec<&str>>::new();
+
+        for update in &self.dependencies {
+            for note in &update.notes {
+                names_by_change
+                    .entry(&note.change)
+                    .or_default()
+                    .push(repository.display_name(update.node));
             }
         }
+
+        reasons.extend(
+            names_by_change.iter().map(|(change, names)| {
+                format!("{} through {}", change.to_slash(), names.join(", "))
+            }),
+        );
+
+        if reasons.is_empty() {
+            reasons.push(match &repository.nodes[self.node].version_group {
+                Some(group) => format!("through the version group {group}"),
+                None => "through its dependencies".to_owned(),
+            });
+        }
+
+        reasons
     }
 }
 

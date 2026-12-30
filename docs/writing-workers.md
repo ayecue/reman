@@ -4,8 +4,8 @@ A worker is a program built on `reman-worker`, with a feature per kind it serves
 
 ```toml
 [dependencies]
-reman-worker = { version = "1", features = ["ecosystem"] }   # also "package-manager", "registry", "vcs", "host"
-reman-es-core = "1"
+reman-worker = { version = "2", features = ["ecosystem"] }   # also "package-manager", "registry", "vcs", "host"
+reman-es-core = "2"
 ```
 
 A feature compiles that kind's trait methods on `Worker`, its serving code and its protocol (`reman-protocol-provider`
@@ -163,7 +163,7 @@ use reman_worker_test_support::TestWorker;
 fn should_serve_plain() {
     let worker = TestWorker::start("plain", env!("CARGO_BIN_EXE_plain")).unwrap();
 
-    assert_eq!(worker.list_protocols(), ["reman-ecosystem 1.0"]);
+    assert_eq!(worker.list_protocols(), ["reman-ecosystem 2.0"]);
 
     let response = worker
         .call::<ecosystem_client::Reman, _, _>(CheckOptions {

@@ -44,7 +44,7 @@ and includes the worker's message and the end of its error output.
 
 Every protocol checks the connection's health with duplex's defaults: a ping every 5 seconds, unhealthy after 2 missed,
 closed after 3. A worker must therefore never block the thread that serves its channels. `reman-worker` serves with
-[typeport](https://github.com/ayecue/typeport)'s `duplex-driver-process` (feature `worker`): `Worker::serve` reserves
+[typeport](https://github.com/ayecue/typeport)'s `duplex-provider-driver-worker` (feature `child`): `Worker::serve` reserves
 standard output for the protocols, exits with status 101 on a panic and ends when reman closes its input, and each
 kind's calls run on a `HandlerThread` of their own, one after another in the order they arrive, so the channels'
 thread is free for routing, pings and the requests a handler sends through reman (a `LocalCaller` on the channel). A
@@ -101,7 +101,7 @@ through the same rules.
 The protocols are [typeport](https://github.com/ayecue/typeport) duplex protocols in [`protocols/`](../protocols),
 each with its history; the data types they share are the schema [`schemas/reman`](../schemas/reman). reman is the
 client and the worker the provider; messages travel as binary frames over the worker's standard input and output
-(`duplex-driver-stream`). `typeport generate` writes the Rust bindings (`typeport.toml` at the root): the schema into
+(`duplex-client-driver-worker` and `duplex-provider-driver-worker`). `typeport generate` writes the Rust bindings (`typeport.toml` at the root): the schema into
 `reman-schema`, reman's side into `reman-protocol-client`, and a worker's side into `reman-protocol-provider`, with a
 feature per kind, so reman compiles no provider and a worker no client and only the protocols of its kinds.
 

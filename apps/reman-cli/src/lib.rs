@@ -61,9 +61,6 @@ pub enum Command {
         /// in pull-request versioning the branch contains it and has the versions its changes produce.
         #[arg(long)]
         base: Option<String>,
-        /// Deprecated: use `--base`; this option will be removed in reman 2.0.
-        #[arg(long, value_name = "BASE", conflicts_with = "base")]
-        since: Option<String>,
     },
     /// Preview the next release.
     Plan,

@@ -1,7 +1,7 @@
 [package]
 name = "reman-pm-dotnet"
 description = "The dotnet CLI: workspaces of MSBuild projects or a solution, local tools, nuget.org versions and dotnet nuget push"
-version.workspace = true
+version = "1.3.1"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

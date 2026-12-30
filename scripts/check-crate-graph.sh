@@ -41,11 +41,11 @@ for worker_features in \
   read -r worker features <<<"$worker_features"
   crates=$(read_crates "$worker")
 
-  refuse "$worker" "$crates" reman-protocol-client reman-core reman-worker-manager reman-cli
+  refuse "$worker" "$crates" reman-protocol-client reman-core reman-worker-manager reman-cli duplex-client
   expect_features "$worker" "$crates" reman-protocol-provider "$features"
   expect_features "$worker" "$crates" reman-worker "$features"
-  expect_features "$worker" "$crates" duplex-driver-process worker
-  expect_features "$worker" "$crates" duplex-driver-stream stdio
+  expect_features "$worker" "$crates" duplex-provider-driver-worker child
+  expect_features "$worker" "$crates" duplex-transport-worker child
 done
 
 cargo build --locked --quiet -p reman-cli
@@ -72,9 +72,9 @@ done
 for package in reman-cli reman-core reman-worker-manager; do
   crates=$(read_crates "$package")
 
-  refuse "$package" "$crates" reman-protocol-provider reman-worker
-  expect_features "$package" "$crates" duplex-driver-process host
-  expect_features "$package" "$crates" duplex-driver-stream ""
+  refuse "$package" "$crates" reman-protocol-provider reman-worker duplex-provider
+  expect_features "$package" "$crates" duplex-client-driver-worker host
+  expect_features "$package" "$crates" duplex-transport-worker host
 done
 
 refuse reman-protocol-client "$(read_crates reman-protocol-client)" reman-protocol-provider

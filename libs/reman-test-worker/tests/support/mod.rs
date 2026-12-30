@@ -33,7 +33,7 @@ impl WorkerFixture {
         fixture
             .server
             .add_file("reman-test-worker", &std::fs::read(Self::WORKER).unwrap());
-        fixture.serve_catalog(&[Self::create_worker("1.0.0", "1.0")]);
+        fixture.serve_catalog(&[Self::create_worker("1.0.0", "2.0")]);
 
         fixture
     }

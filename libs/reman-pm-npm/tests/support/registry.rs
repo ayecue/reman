@@ -20,7 +20,7 @@ impl NpmPlan {
                 file: None,
             }],
             output: Path::new(Self::OUTPUT),
-            authentication: Some(authentication),
+            authentication,
         };
         let plan = NpmPublication {
             pack_program: "npm",
