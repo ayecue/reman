@@ -5,10 +5,11 @@ use reman_es_core::{PathExt, VersionSource};
 
 use super::Check;
 use super::pull_request::VersionComparison;
+use super::release_replay::ReleaseReplay;
 use crate::changes::{ReleaseHistory, ReleaseRecord};
 use crate::checkout::{Checkout, CommitId};
 use crate::diff::Diff;
-use crate::release::plan::Change;
+use crate::release::plan::{Change, Plan};
 
 const FIX: &str = "run `reman release prepare` in a pull request";
 
@@ -46,10 +47,10 @@ impl Check<'_> {
             }
         }
 
-        for (version_base, nodes) in version_bases {
-            let version_record = history.read_record(&version_base)?.cloned();
+        let mut replay = ReleaseReplay::new(self.repository, &git);
 
-            self.check_versions_since(&git, &version_base, version_record.as_ref(), &nodes)?;
+        for (version_base, nodes) in version_bases {
+            self.check_versions_since(&git, &mut history, &mut replay, &version_base, &nodes)?;
         }
 
         for (change_base, nodes) in change_bases {
@@ -99,13 +100,18 @@ impl Check<'_> {
         record_matches
     }
 
+    /// The current version groups and dependencies usually produce the recorded versions. Only for the other projects
+    /// are the releases since `start` planned again with their own, which starts the workers once per release commit.
     fn check_versions_since(
         &mut self,
         git: &Checkout,
+        history: &mut ReleaseHistory<'_>,
+        replay: &mut ReleaseReplay<'_>,
         start: &str,
-        start_record: Option<&ReleaseRecord>,
         nodes: &BTreeSet<usize>,
     ) -> Result<()> {
+        let start_record = history.read_record(start)?.cloned();
+        let start_record = start_record.as_ref();
         let folder = self.repository.changes();
         let Some(release_changes) =
             self.resolve_changes(folder.release_files_since(git, start), true)
@@ -119,8 +125,55 @@ impl Check<'_> {
             record_name: format!("the release record of {}", CommitId::short(start)),
         };
 
-        if let Some(plan) = self.create_plan(&release_changes, start_record) {
-            self.check_version_raises(&comparison, &plan, start_record, nodes)?;
+        let unexpected = match Plan::from_record(self.repository, &release_changes, start_record) {
+            Ok(plan) => self.find_unexpected_versions(&plan, start_record, nodes),
+            Err(_) => nodes.clone(),
+        };
+        let reproduced = match unexpected.is_empty() {
+            true => BTreeSet::new(),
+            false => replay
+                .find_reproduced_versions(history, start, &unexpected)
+                .unwrap_or_else(|error| {
+                    self.report.notes.push(format!(
+                        "planning the releases since {} with their own version groups and dependencies failed, so the current ones apply: {error:#}",
+                        CommitId::short(start)
+                    ));
+
+                    BTreeSet::new()
+                }),
+        };
+
+        self.check_reproduced_release_files(&reproduced, start_record)?;
+
+        let nodes = nodes
+            .difference(&reproduced)
+            .copied()
+            .collect::<BTreeSet<_>>();
+
+        if !nodes.is_empty()
+            && let Some(plan) = self.create_plan(&release_changes, start_record)
+        {
+            self.check_version_raises(&comparison, &plan, start_record, &nodes)?;
+        }
+
+        Ok(())
+    }
+
+    fn check_reproduced_release_files(
+        &mut self,
+        nodes: &BTreeSet<usize>,
+        start_record: Option<&ReleaseRecord>,
+    ) -> Result<()> {
+        let record = self.repository.changes().record()?;
+
+        for index in nodes {
+            let node = &self.repository.nodes[*index];
+
+            if let Some(version) = &node.package.version
+                && start_record.and_then(|record| record.versions.get(&node.id)) != Some(version)
+            {
+                self.check_release_files(node.changelog(), &node.id, version, record.as_ref());
+            }
         }
 
         Ok(())

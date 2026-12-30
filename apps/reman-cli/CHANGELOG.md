@@ -18,7 +18,9 @@
 
 - Update `reman-pm-npm` 1.3.0 to 1.3.1 with the following changes:
   - Publishing to npm uses only the authentication that reman sends.
-- Update `reman-dotnet` 1.3.0 to 2.0.0, `reman-rust` 1.3.0 to 2.0.0, `reman-typescript` 1.3.0 to 2.0.0, `reman-core` 1.3.0 to 2.0.0, `reman-worker-manager` 1.3.0 to 2.0.0, `reman-git` 1.3.0 to 2.0.0, `reman-github` 1.3.0 to 2.0.0.
+- Update `reman-core` 1.3.0 to 2.0.0 with the following changes:
+  - `reman check` accepts past releases after version groups or dependencies change.
+- Update `reman-dotnet` 1.3.0 to 2.0.0, `reman-rust` 1.3.0 to 2.0.0, `reman-typescript` 1.3.0 to 2.0.0, `reman-worker-manager` 1.3.0 to 2.0.0, `reman-git` 1.3.0 to 2.0.0, `reman-github` 1.3.0 to 2.0.0.
 
 ## 1.3.0 · 2026-12-23
 

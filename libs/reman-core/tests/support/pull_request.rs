@@ -12,6 +12,17 @@ pub fn create_pull_request_diamond() -> (RepositoryFixture, String) {
     (fixture, base)
 }
 
+/// Adds the group `all` of `projects` to the root file.
+pub fn write_version_group(fixture: &RepositoryFixture, projects: &[&str]) {
+    fixture.write_file(
+        "reman.toml",
+        &format!(
+            "{}\n[version-groups.all]\nprojects = {projects:?}\n",
+            fixture.read_file("reman.toml")
+        ),
+    );
+}
+
 pub fn check(fixture: &RepositoryFixture, base: &str) -> Vec<String> {
     Check::run(&fixture.repository(), Some(base))
         .unwrap()

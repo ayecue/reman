@@ -12,6 +12,7 @@
 - Update `reman-core` 1.3.0 to 2.0.0 with the following changes:
   - Changelogs list the changes of dependencies by title instead of copying their notes.
   - reman and its workers use typeport 1.0, and every worker protocol is now at 2.0.
+  - `reman check` accepts past releases after version groups or dependencies change.
 
 ## 1.3.0 · 2026-12-23
 

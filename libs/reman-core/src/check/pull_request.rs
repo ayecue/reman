@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use reman_es_core::{PathExt, VersionSource};
 
 use super::Check;
-use super::base_tree::BaseTree;
+use super::commit_tree::CommitTree;
 use crate::changes::{Level, ReleaseRecord};
 use crate::checkout::{Checkout, CommitId};
 use crate::diff::Diff;
@@ -62,7 +62,7 @@ impl Check<'_> {
             Some(text) => {
                 ReleaseRecord::parse(&text, &format!("{} at {base}", record_path.to_slash()))?
             }
-            None => BaseTree::write(self.repository, &git, &base_commit)
+            None => CommitTree::write(self.repository, &git, &base_commit)
                 .and_then(|tree| tree.read_record(self.repository))
                 .with_context(|| {
                     format!(
@@ -195,6 +195,28 @@ impl Check<'_> {
         Ok(())
     }
 
+    pub(super) fn find_unexpected_versions(
+        &self,
+        plan: &Plan,
+        base_record: Option<&ReleaseRecord>,
+        nodes: &BTreeSet<usize>,
+    ) -> BTreeSet<usize> {
+        nodes
+            .iter()
+            .copied()
+            .filter(|index| {
+                let node = &self.repository.nodes[*index];
+                let start = base_record.and_then(|record| record.versions.get(&node.id));
+
+                node.language.version_source() == VersionSource::Manifest
+                    && start.is_some_and(|start| {
+                        node.package.version.as_deref()
+                            != Some(plan.version_of(*index).unwrap_or(start))
+                    })
+            })
+            .collect()
+    }
+
     /// The reversed versions let `Preparation::write_versions` restore the base record.
     pub(super) fn find_raises(&self, base_record: Option<&ReleaseRecord>) -> Vec<Release> {
         self.repository
@@ -216,7 +238,7 @@ impl Check<'_> {
             .collect()
     }
 
-    fn check_release_files(
+    pub(super) fn check_release_files(
         &mut self,
         changelog: PathBuf,
         id: &str,

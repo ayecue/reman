@@ -82,6 +82,21 @@ impl<'a> ReleaseHistory<'a> {
         Ok(last_release.cloned())
     }
 
+    /// The release commits after `version_base`, oldest first.
+    pub fn find_release_commits_since(&self, version_base: &str) -> Vec<String> {
+        let newer_spans = self
+            .spans
+            .iter()
+            .position(|span| span.newest == version_base || span.oldest == version_base)
+            .unwrap_or(0);
+
+        self.spans[..newer_spans]
+            .iter()
+            .rev()
+            .map(|span| span.oldest.clone())
+            .collect()
+    }
+
     pub fn read_record(&mut self, commit: &str) -> Result<Option<&ReleaseRecord>> {
         if !self.commit_records.contains_key(commit) {
             let record = self
