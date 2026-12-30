@@ -14,6 +14,7 @@ use gray_matter::{Matter, Pod};
 pub(crate) use history::ReleaseHistory;
 use indexmap::IndexMap;
 pub use level::Level;
+use pulldown_cmark::{Event, Parser, Tag};
 pub use record::ReleaseRecord;
 use reman_es_core::PathExt;
 
@@ -25,6 +26,8 @@ pub struct ChangeFile {
 }
 
 impl ChangeFile {
+    const TITLE_LIMIT: usize = 100;
+
     pub fn parse(path: &Path, text: &str) -> Result<Self> {
         let entity = Matter::<YAML>::new()
             .parse::<Pod>(text)
@@ -54,6 +57,43 @@ impl ChangeFile {
             levels,
             note,
         })
+    }
+
+    /// The first paragraph of the note, on one line.
+    pub fn title(&self) -> Option<String> {
+        let (event, span) = Parser::new(&self.note).into_offset_iter().next()?;
+
+        matches!(event, Event::Start(Tag::Paragraph)).then(|| {
+            self.note[span]
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+    }
+
+    /// For pending files only: the ones earlier releases consumed may lack a short title.
+    pub fn check_title(&self) -> Result<()> {
+        if self.levels.values().all(|level| *level == Level::None) {
+            return Ok(());
+        }
+
+        let Some(title) = self.title() else {
+            bail!(
+                "{}: the note starts with its title, a paragraph of its own",
+                self.path.to_slash()
+            );
+        };
+        let length = title.chars().count();
+
+        if length > Self::TITLE_LIMIT {
+            bail!(
+                "{}: the first paragraph of the note is its title, which the changelogs of dependents repeat: shorten it from {length} to at most {} characters and put the details after a blank line",
+                self.path.to_slash(),
+                Self::TITLE_LIMIT
+            );
+        }
+
+        Ok(())
     }
 
     pub fn render(levels: &IndexMap<String, Level>, note: &str) -> Result<String> {

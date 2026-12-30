@@ -73,6 +73,40 @@ fn should_read_back_a_rendered_change_file() {
 }
 
 #[test]
+fn should_read_the_first_paragraph_of_a_note_as_its_title() {
+    let text = "---\ncore: patch\n---\n\nFaster\nlookups.\n\nThe index is sorted.\n";
+
+    let file = ChangeFile::parse(Path::new(".changes/a.md"), text).unwrap();
+
+    assert_eq!(file.title().as_deref(), Some("Faster lookups."));
+}
+
+#[test]
+fn should_reject_a_pending_change_file_without_a_short_title() {
+    let read_error = |note: &str| {
+        let fixture = RepositoryFixture::create_diamond();
+
+        fixture.write_change_file("core", &[("core", "patch")], note);
+
+        fixture
+            .repository()
+            .changes()
+            .files()
+            .unwrap_err()
+            .to_string()
+    };
+
+    assert_eq!(
+        read_error(&"a".repeat(101)),
+        ".changes/pending/core.md: the first paragraph of the note is its title, which the changelogs of dependents repeat: shorten it from 101 to at most 100 characters and put the details after a blank line"
+    );
+    assert_eq!(
+        read_error("- Faster lookups."),
+        ".changes/pending/core.md: the note starts with its title, a paragraph of its own"
+    );
+}
+
+#[test]
 fn should_name_a_change_file_after_the_first_words_of_its_note() {
     let fixture = RepositoryFixture::new();
 

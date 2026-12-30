@@ -68,7 +68,10 @@ impl<'a> ChangeFolder<'a> {
             let text = std::fs::read_to_string(self.repository.root.join(&path))
                 .with_context(|| format!("reading {}", path.to_slash()))?;
 
-            files.push(ChangeFile::parse(&path, &text)?);
+            let file = ChangeFile::parse(&path, &text)?;
+
+            file.check_title()?;
+            files.push(file);
         }
 
         files.sort_by(|a, b| a.path.cmp(&b.path));
@@ -134,7 +137,7 @@ impl<'a> ChangeFolder<'a> {
         let text = ChangeFile::render(&levels, note)?;
         let mut edits = FileEditSet::new(self.repository.tree());
 
-        ChangeFile::parse(&path, &text)?;
+        ChangeFile::parse(&path, &text)?.check_title()?;
         edits.write(&path, text);
 
         Ok(edits)

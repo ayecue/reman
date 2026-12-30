@@ -141,6 +141,33 @@ impl Repository {
             .map(|edge| edge.from)
     }
 
+    pub fn dependencies<'a>(
+        &'a self,
+        node: usize,
+        scopes: &'a [Scope],
+    ) -> impl Iterator<Item = usize> + 'a {
+        self.edges
+            .iter()
+            .filter(move |edge| edge.from == node && scopes.contains(&edge.scope))
+            .map(|edge| edge.to)
+    }
+
+    /// Direct and transitive dependencies, without `node`.
+    pub fn collect_dependency_closure(&self, node: usize, scopes: &[Scope]) -> BTreeSet<usize> {
+        let mut visits = BTreeSet::new();
+        let mut queue = VecDeque::from([node]);
+
+        while let Some(node) = queue.pop_front() {
+            if visits.insert(node) {
+                queue.extend(self.dependencies(node, scopes));
+            }
+        }
+
+        visits.remove(&node);
+
+        visits
+    }
+
     pub fn collect_dependent_closure(
         &self,
         start: impl IntoIterator<Item = usize>,

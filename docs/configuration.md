@@ -62,7 +62,9 @@ web-app: patch
 Each front-matter entry is `project:level`; levels are `major`, `minor`,
 `patch`, and `none`. One file can name multiple projects. A change that increments
 a version requires a note; `none` records a change that needs no release and may
-have an empty note. For a language versioned by its history, the level must match
+have an empty note. The first paragraph of a note is its title, at most 100
+characters, which the changelogs of dependent projects repeat; details follow
+after a blank line. For a language versioned by its history, the level must match
 the version change of the newest heading in `.history/M.notes` since the last
 release.
 
@@ -174,8 +176,13 @@ For all pending change files, preparation:
 3. Writes manifest and lockfile versions where the language supports it, and the version requirements of path
    dependencies on released packages. Projects of a [version group](ecosystems.md#version-groups), such as Cargo
    crates inheriting `[workspace.package] version`, release together at the group's highest level.
-4. Adds `## <version> · <date>` changelog sections, grouped by change level.
-   Notes inherited through a dependency identify that dependency.
+4. Adds `## <version> · <date>` changelog sections. A project's section has the
+   notes of the change files that name it, grouped by change level. Under
+   `Dependencies`, it lists the titles of the other changes with the direct or
+   transitive dependency they were made in, and the direct dependencies released
+   without changes of their own. Versions are omitted for dependencies in the
+   project's own version group. A project released only with its group has "No
+   changes in this package."
 5. Moves every consumed change file into the dated release folder and writes
    the release record.
 6. After writing the files, locks the released versions that are still open.

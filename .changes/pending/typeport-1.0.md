@@ -23,4 +23,6 @@ rs/reman-pm-pnpm: none
 rs/reman-test-support: none
 ---
 
-reman and its workers use typeport 1.0, whose binary encoding differs from that of 0.6. Every worker protocol is now at 2.0, so this reman runs only workers built with reman 2.0, and reman 1 doesn't run those: build workers against `reman-worker` 2.0 and run `reman workers update`. Crates that use typeport's `duplex` and `typecast` crates together with reman's need 1.0 of them. `PublishRequest::authentication` of `reman-pm-core` is no longer an `Option`, since every reman that can connect sends it.
+reman and its workers use typeport 1.0, and every worker protocol is now at 2.0.
+
+The binary encoding of typeport 1.0 differs from that of 0.6. Every worker protocol is now at 2.0, so this reman runs only workers built with reman 2.0, and reman 1 doesn't run those: build workers against `reman-worker` 2.0 and run `reman workers update`. Crates that use typeport's `duplex` and `typecast` crates together with reman's need 1.0 of them. `PublishRequest::authentication` of `reman-pm-core` is no longer an `Option`, since every reman that can connect sends it.
