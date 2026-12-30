@@ -251,13 +251,16 @@ impl Checkout for MemoryCheckout {
     }
 
     fn show(&self, revision: &str, path: &Path) -> Result<Option<String>> {
+        Ok(self
+            .read(revision, path)?
+            .map(|contents| String::from_utf8_lossy(&contents).into_owned()))
+    }
+
+    fn read(&self, revision: &str, path: &Path) -> Result<Option<Vec<u8>>> {
         let state = self.vcs.lock();
         let commit = &state.commits[self.index_of(&state, revision)?];
 
-        Ok(commit
-            .files
-            .get(&self.prefix.join(path))
-            .map(|contents| String::from_utf8_lossy(contents).into_owned()))
+        Ok(commit.files.get(&self.prefix.join(path)).cloned())
     }
 
     fn file_history(&self, revision: &str, path: &Path) -> Result<Vec<FileSpan>> {

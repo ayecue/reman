@@ -23,6 +23,14 @@ impl WorkerHandle {
         self.manager.name(self.worker)
     }
 
+    /// Whether the worker has the messages that the kind's protocol added in `minor`.
+    pub fn serves_minor(&self, kind: WorkerKind, minor: u16) -> Result<bool> {
+        Ok(self
+            .manager
+            .describe(self.worker)?
+            .serves_minor(kind, minor))
+    }
+
     pub fn log_wait(&self, until_unix_ms: u64, reason: String) {
         let notice = RetryNotice::Wait {
             until: SystemTime::UNIX_EPOCH + Duration::from_millis(until_unix_ms),

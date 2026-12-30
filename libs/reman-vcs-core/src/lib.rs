@@ -31,6 +31,11 @@ pub trait Checkout {
 
     fn show(&self, revision: &str, path: &Path) -> Result<Option<String>>;
 
+    /// The default returns the bytes of `show`, which are wrong for a file that isn't UTF-8.
+    fn read(&self, revision: &str, path: &Path) -> Result<Option<Vec<u8>>> {
+        Ok(self.show(revision, path)?.map(String::into_bytes))
+    }
+
     /// The texts of the path along the first-parent history of the revision, newest first.
     fn file_history(&self, revision: &str, path: &Path) -> Result<Vec<FileSpan>>;
 

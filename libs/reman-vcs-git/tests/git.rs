@@ -102,6 +102,23 @@ fn should_read_a_file_at_a_commit() {
 }
 
 #[test]
+fn should_read_the_bytes_of_a_binary_file_at_a_commit() {
+    let contents = [0x54, 0x00, 0xdb, 0xff];
+
+    for (fixture, _) in create_histories() {
+        std::fs::write(fixture.root().join("data.bin"), contents).unwrap();
+        fixture.commit();
+
+        let bytes = fixture
+            .open(fixture.root())
+            .read("HEAD", Path::new("data.bin"))
+            .unwrap();
+
+        assert_eq!(bytes.as_deref(), Some(&contents[..]), "{}", fixture.name());
+    }
+}
+
+#[test]
 fn should_read_paths_relative_to_a_folder_inside_the_working_tree() {
     for (fixture, base) in create_histories() {
         fixture

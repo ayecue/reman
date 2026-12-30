@@ -61,6 +61,12 @@ protocol RemanVcs = "reman-vcs" {
             version_control: string,
             paths: list<string>,
         } -> Result<ReadIndexResponse, Failure> timeout 30s
+        /// The bytes of each path at the revision, or null where it is absent.
+        message ReadFileContents {
+            version_control: string,
+            revision: string,
+            paths: list<string>,
+        } -> Result<Stream<FileContents>, Failure> timeout 60s
     }
 
     /// reman.
@@ -109,6 +115,11 @@ struct ChangedPaths {
 /// One per path, in the order of the request.
 struct FileText {
     text: string?,
+}
+
+/// One per path, in the order of the request.
+struct FileContents {
+    contents: bytes?,
 }
 
 /// Newest first, as the walk finds them.
