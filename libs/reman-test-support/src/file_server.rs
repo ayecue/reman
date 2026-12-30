@@ -187,16 +187,25 @@ impl FileServer {
             }
         }
 
-        let content_length = headers
-            .iter()
-            .find(|(name, _)| name == "content-length")
-            .and_then(|(_, value)| value.parse::<usize>().ok())
-            .unwrap_or(0);
-        let mut body = vec![0; content_length];
+        let is_chunked = headers.iter().any(|(name, value)| {
+            name == "transfer-encoding" && value.eq_ignore_ascii_case("chunked")
+        });
+        let body = if is_chunked {
+            Self::read_chunks(&mut reader)?
+        } else {
+            let content_length = headers
+                .iter()
+                .find(|(name, _)| name == "content-length")
+                .and_then(|(_, value)| value.parse::<usize>().ok())
+                .unwrap_or(0);
+            let mut body = vec![0; content_length];
 
-        reader
-            .read_exact(&mut body)
-            .map_err(|error| format!("reading the body of {content_length} bytes: {error}"))?;
+            reader
+                .read_exact(&mut body)
+                .map_err(|error| format!("reading the body of {content_length} bytes: {error}"))?;
+
+            body
+        };
 
         Ok(ServerRequest {
             method,
@@ -204,6 +213,34 @@ impl FileServer {
             headers,
             body,
         })
+    }
+
+    /// Closing the connection before the last chunk is read can abort it on Windows before the client has the response.
+    fn read_chunks(reader: &mut impl BufRead) -> Result<Vec<u8>, String> {
+        let mut body = Vec::new();
+
+        loop {
+            let mut line = String::new();
+
+            reader
+                .read_line(&mut line)
+                .map_err(|error| format!("reading the size of a chunk: {error}"))?;
+
+            let size = usize::from_str_radix(line.trim_end(), 16)
+                .map_err(|error| format!("the chunk size `{}`: {error}", line.trim_end()))?;
+            let mut chunk = vec![0; size];
+
+            reader
+                .read_exact(&mut chunk)
+                .and_then(|()| reader.read_line(&mut String::new()))
+                .map_err(|error| format!("reading a chunk of {size} bytes: {error}"))?;
+
+            if size == 0 {
+                return Ok(body);
+            }
+
+            body.extend(chunk);
+        }
     }
 
     pub fn url(&self, path: &str) -> String {
