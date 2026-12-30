@@ -2,7 +2,9 @@ use reman_core::check::Check;
 use reman_core::checkout::CommitId;
 
 use crate::support::RepositoryFixture;
-use crate::support::pull_request::{check_release_readiness, create_pull_request_diamond};
+use crate::support::pull_request::{
+    check_release_readiness, create_pull_request_diamond, write_version_group,
+};
 use crate::support::version_groups::write_inherited_versions;
 
 const FIX: &str = "run `reman release prepare` in a pull request";
@@ -215,4 +217,173 @@ fn should_accept_a_release_that_adds_a_project_to_a_version_group() {
         "[workspace]\nmembers = [\"*\"]\n\n[workspace.package]\nversion = \"1.0.0\"\n"
     );
     assert_eq!(check_release_readiness(&fixture), Vec::<String>::new());
+}
+
+#[test]
+fn should_accept_a_release_of_a_version_group_removed_since() {
+    let (fixture, _) = create_pull_request_diamond();
+    let root_file = fixture.read_file("reman.toml");
+
+    write_version_group(&fixture, &["rs/*"]);
+    fixture
+        .commit()
+        .write_change_file("left", &[("left", "patch")], "Left.")
+        .commit();
+    RepositoryFixture::apply(&fixture.repository());
+    fixture
+        .commit()
+        .write_file("reman.toml", &root_file)
+        .commit();
+
+    assert!(
+        fixture
+            .read_file("rs/core/Cargo.toml")
+            .contains("version = \"0.1.1\"")
+    );
+    assert_eq!(check_release_readiness(&fixture), Vec::<String>::new());
+
+    fixture
+        .write_change_file("app", &[("app", "patch")], "App.")
+        .commit();
+    RepositoryFixture::apply(&fixture.repository());
+    fixture.commit();
+
+    assert_eq!(check_release_readiness(&fixture), Vec::<String>::new());
+
+    fixture
+        .write_file("rs/core/CHANGELOG.md", "# core\n")
+        .write_change_file("changelog", &[("core", "none")], "")
+        .commit();
+
+    assert_eq!(
+        check_release_readiness(&fixture),
+        ["rs/core/CHANGELOG.md has no section for rs/core 0.1.1: run `reman release prepare`"]
+    );
+}
+
+#[test]
+fn should_accept_a_release_before_its_projects_joined_a_version_group() {
+    let (fixture, _) = create_pull_request_diamond();
+
+    fixture
+        .write_crate("rs", "extra", &[], Some("library"))
+        .write_change_file("extra", &[("extra", "none")], "")
+        .commit();
+    RepositoryFixture::apply(&fixture.repository());
+    fixture.commit();
+
+    for name in ["core", "extra"] {
+        fixture
+            .write_change_file(name, &[(name, "patch")], "Change.")
+            .commit();
+        RepositoryFixture::apply(&fixture.repository());
+        fixture.commit();
+    }
+
+    write_version_group(&fixture, &["rs/*"]);
+    fixture.commit();
+
+    assert_eq!(check_release_readiness(&fixture), Vec::<String>::new());
+}
+
+#[test]
+fn should_accept_a_release_before_a_dependency_was_added() {
+    let (fixture, _) = create_pull_request_diamond();
+
+    fixture
+        .write_crate("rs", "extra", &[], Some("library"))
+        .write_change_file("extra", &[("extra", "none")], "")
+        .commit();
+    RepositoryFixture::apply(&fixture.repository());
+    fixture
+        .commit()
+        .write_change_file("left", &[("left", "patch")], "Left.")
+        .commit();
+    RepositoryFixture::apply(&fixture.repository());
+    fixture
+        .commit()
+        .write_file(
+            "rs/right/Cargo.toml",
+            "[package]\nname = \"right\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\ncore = { path = \"../core\" }\nleft = { path = \"../left\" }\n",
+        )
+        .write_change_file("right", &[("right", "none")], "")
+        .commit();
+
+    assert_eq!(check_release_readiness(&fixture), Vec::<String>::new());
+}
+
+#[test]
+fn should_report_a_release_written_by_hand_after_its_version_group_was_removed() {
+    let (fixture, _) = create_pull_request_diamond();
+    let root_file = fixture.read_file("reman.toml");
+
+    write_version_group(&fixture, &["rs/left", "rs/right"]);
+    fixture
+        .write_change_file("left", &[("left", "patch")], "Left.")
+        .commit();
+
+    let base = fixture.head();
+
+    RepositoryFixture::apply(&fixture.repository());
+
+    let record = fixture
+        .read_file(".changes/release.toml")
+        .replace("\"rs/core\" = \"0.1.0\"", "\"rs/core\" = \"0.2.0\"");
+    let manifest = fixture
+        .read_file("rs/core/Cargo.toml")
+        .replace("0.1.0", "0.2.0");
+
+    fixture
+        .write_file(".changes/release.toml", &record)
+        .write_file("rs/core/Cargo.toml", &manifest)
+        .commit()
+        .write_file("reman.toml", &root_file)
+        .commit();
+
+    assert_eq!(
+        check_release_readiness(&fixture),
+        [format!(
+            "rs/core is 0.2.0, expected 0.1.0: {} records 0.1.0 and none of the change files consumed since raises it; {FIX}",
+            CommitId::short(&base)
+        )]
+    );
+}
+
+#[test]
+fn should_report_the_versions_of_a_release_whose_configuration_is_unreadable() {
+    let (fixture, _) = create_pull_request_diamond();
+    let root_file = fixture.read_file("reman.toml");
+
+    write_version_group(&fixture, &["rs/*"]);
+    fixture
+        .write_change_file("left", &[("left", "patch")], "Left.")
+        .commit();
+
+    let base = fixture.head();
+
+    RepositoryFixture::apply(&fixture.repository());
+    fixture
+        .write_file("reman.toml", &format!("{root_file}\n[removed-table]\n"))
+        .commit()
+        .write_file("reman.toml", &root_file)
+        .commit();
+
+    let report = Check::run(&fixture.repository(), None).unwrap();
+    let raise = |id: &str| {
+        format!(
+            "{id} is 0.1.1, expected 0.1.0: {} records 0.1.0 and none of the change files consumed since raises it; {FIX}",
+            CommitId::short(&base)
+        )
+    };
+    let note = format!(
+        "planning the releases since {} with their own version groups and dependencies failed, so the current ones apply: ",
+        CommitId::short(&base)
+    );
+
+    assert_eq!(report.errors, [raise("rs/core"), raise("rs/right")]);
+    assert!(
+        report.notes.iter().any(|text| text.starts_with(&note)),
+        "{:?}",
+        report.notes
+    );
 }

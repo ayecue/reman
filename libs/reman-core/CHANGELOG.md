@@ -11,6 +11,12 @@
 
   The binary encoding of typeport 1.0 differs from that of 0.6. Every worker protocol is now at 2.0, so this reman runs only workers built with reman 2.0, and reman 1 doesn't run those: build workers against `reman-worker` 2.0 and run `reman workers update`. Crates that use typeport's `duplex` and `typecast` crates together with reman's need 1.0 of them. `PublishRequest::authentication` of `reman-pm-core` is no longer an `Option`, since every reman that can connect sends it.
 
+### Patch changes
+
+- `reman check` accepts past releases after version groups or dependencies change.
+
+  Without `--base`, as on the main branch and before publishing, it planned every past release with the current version groups and dependencies. Removing a version group, or adding a dependency, then made versions that were already released count as wrong. Each release is now planned with those of its own commit.
+
 ### Dependencies
 
 - Update `reman-schema` 1.3.0 to 2.0.0, `reman-protocol-client` 1.3.0 to 2.0.0, `reman-worker-manager` 1.3.0 to 2.0.0.

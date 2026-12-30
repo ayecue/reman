@@ -146,7 +146,8 @@ It fails when:
 - a manifest version differs from `.changes/release.toml`;
 - a version differs from the one its release produces: the record before its release commit, raised by the change files
   consumed since. The release commit of a project is the newest commit on the first-parent history of HEAD that
-  changed its record entry; a merged pull request is one commit there;
+  changed its record entry; a merged pull request is one commit there. Each release counts with the version groups
+  and dependencies of its own commit, so changing them later doesn't make its versions wrong;
 - a project changed after its [last release](#checks-and-change-attribution), and neither a change file consumed since
   nor a pending one names it.
   As in a pull request, a file whose only difference is a version raise doesn't count.

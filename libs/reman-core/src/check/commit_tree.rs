@@ -13,24 +13,25 @@ use crate::language::Language;
 use crate::package_manager::PackageManager;
 use crate::repository::{Repository, WorkspaceReader};
 
-pub(super) struct BaseTree {
+/// The files of a commit, in a temporary folder.
+pub(super) struct CommitTree {
     root: TempDir,
 }
 
-impl BaseTree {
-    pub fn write(repository: &Repository, git: &Checkout, base: &str) -> Result<Self> {
+impl CommitTree {
+    pub fn write(repository: &Repository, git: &Checkout, commit: &str) -> Result<Self> {
         let mut paths = repository
             .tree()
             .files(Path::new(""), |_| true)
             .into_iter()
             .collect::<BTreeSet<_>>();
 
-        paths.extend(git.diff_paths(base)?);
+        paths.extend(git.diff_paths(commit)?);
 
         let paths = paths.into_iter().collect::<Vec<_>>();
-        let root = tempfile::tempdir().context("creating a folder for the files of the base")?;
+        let root = tempfile::tempdir().context("creating a folder for the files of a commit")?;
 
-        for (path, text) in paths.iter().zip(git.read_files(base, &paths)?) {
+        for (path, text) in paths.iter().zip(git.read_files(commit, &paths)?) {
             let Some(text) = text else {
                 continue;
             };
@@ -45,7 +46,12 @@ impl BaseTree {
                 .with_context(|| format!("writing {}", destination.display()))?;
         }
 
-        Ok(BaseTree { root })
+        Ok(CommitTree { root })
+    }
+
+    /// The commit's own configuration and packages, read by the workers of `repository`.
+    pub fn load(&self, repository: &Repository) -> Result<Repository> {
+        repository.reman.with_root(self.root.path())?.load()
     }
 
     pub fn read_record(&self, repository: &Repository) -> Result<ReleaseRecord> {
