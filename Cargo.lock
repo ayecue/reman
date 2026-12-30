@@ -390,9 +390,9 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "duplex-channel"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e27891e2842f6e31c4ab7ba5eb337068052e8ccc73b850210f7ee79685bb343b"
+checksum = "6ba03119ed30d7f74f4c13ce5abf42671e0afe3a5f31943bb5efbf2998e610c2"
 dependencies = [
  "duplex-core",
  "duplex-scheduler",
@@ -413,9 +413,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-client"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1100b9b87321b348adc4fccf3290375b74c8c3478afc4ffbfdb0288af1e4c80a"
+checksum = "b3b15fc9019586191f7b28a39602fd200396fb5908a7c2a026ef1d79529ebc40"
 dependencies = [
  "duplex-channel",
  "duplex-client-strategy",
@@ -430,9 +430,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-client-driver-stream"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0913d3250a9e1cf7f8953632d6bb68c0e5d558cfd85d7df8ca006c23c6c7df47"
+checksum = "d93ed6af4fe4168756f203981a04b2d96fe0d5b64e06044623f9700c33530e4a"
 dependencies = [
  "duplex-core",
  "duplex-transport",
@@ -442,9 +442,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-client-driver-worker"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4c655b9fe2cf1686aae09e62aaaa27c5966570a5b330f7fe9b1f78e60f379a6f"
+checksum = "cc5cb1ea03f3d3514cd99257287fac99123a1e90966fe446c0056f3074c6cbaa"
 dependencies = [
  "duplex-core",
  "duplex-transport",
@@ -454,9 +454,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-client-strategy"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c8358b66e91f5cb5f70ccc59480f36555e8b88f4b93b01e5eaeb610f4c8f2bf"
+checksum = "68b72f700f7104b4d7d111b543cf825d917ca88ec0b6464a6b6e3ea372bd3717"
 dependencies = [
  "duplex-core",
  "duplex-strategy",
@@ -464,9 +464,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-client-strategy-batch"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34111d4e272c29c7152f0be7da1dbf4025b9e84227939ff9d7043ba7ae279b61"
+checksum = "b9fb7636a643399c6de2f82b26918c1299dcc1d1136899d86395628991d5599a"
 dependencies = [
  "duplex-client-strategy",
  "duplex-strategy",
@@ -474,9 +474,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-core"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d526e20a57f7e888ed64f4dd043c90f5e0febb3fbc472d0cfacf1f1ccf03ec7d"
+checksum = "d5b9a502f27a54c0a88ac8d41140a0cc6d8c80e7437af9740abfbeaa1c71baf5"
 dependencies = [
  "typecast-core",
  "typedef-core",
@@ -484,9 +484,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-provider"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bef05cb3b4a91ab8a3eeac97586afeb637833b3d0ce99f8718ad8d31d233e8e2"
+checksum = "577a5fbe0923ada74a17d99cc6c6d73da2c0eb35ad7c3cdbc423983b91254824"
 dependencies = [
  "duplex-channel",
  "duplex-core",
@@ -502,9 +502,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-provider-driver-stream"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59b70b62a03151425008e1760b28593665a6d2981839b8996f6efe0cc271962f"
+checksum = "1b13bbb1dc60df92fefea094067477306dd6b863015ab740c878b6dbf277daa3"
 dependencies = [
  "duplex-core",
  "duplex-provider-tokio",
@@ -516,9 +516,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-provider-driver-worker"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f92e4a1242006d447cdb214e8e8535940bc57b1f593f78c1207e90375ba54b7c"
+checksum = "3d9d9a0e13ce87e3cb47e0b0e0c4937175de302a4ecded1b48cc4a438775fcd4"
 dependencies = [
  "duplex-core",
  "duplex-transport",
@@ -528,9 +528,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-provider-strategy"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1f36ccf854ba728b9d2255fff72e014a8e38edce35084d23f08015e107b52c0f"
+checksum = "caa9e425cc57a73d5d2a0ca085a734b3d0d4fb90daeca586f7db7d8c95733ed0"
 dependencies = [
  "duplex-core",
  "duplex-strategy",
@@ -538,9 +538,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-provider-strategy-batch"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "78937cee6c4e9165800659cf17b5ae724c1bccd4b3228dc76fb8ac246a8b194d"
+checksum = "fe4e260a2b27bff2a6dd4a2c0a5f5e7d17580960f44c3f6c66ed6509e5f34026"
 dependencies = [
  "duplex-provider-strategy",
  "duplex-strategy",
@@ -548,9 +548,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-provider-tokio"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b8f7b9ca44adca9348be2558948e491890f4d7d6d0c4eb1e70b694815aead89"
+checksum = "b1d4b66a4813d806908f2c6f876b6f740fc8663ad5e542d85a1d3771a1b9356b"
 dependencies = [
  "duplex-tokio",
  "tokio",
@@ -558,24 +558,24 @@ dependencies = [
 
 [[package]]
 name = "duplex-scheduler"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5d0896d6671bfc3cf78b8431a7bf4949ea9b6a9f47748fd8f3defd41895f48d9"
+checksum = "251da2ac2f307679b2200c824f81479ee3494dbdbb9c3109bd2280478c0c401d"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "duplex-strategy"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce16a36ba08f07da2c22ef228e6f8b24a0e95fa3d3bbfdde47a5b635e86c2ab4"
+checksum = "5702d09b2222ac26407bb3cc883ab5db9f03beb668b67b20dbfd11b82ace43c5"
 
 [[package]]
 name = "duplex-strategy-batch"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83cd795bbc3f392678af9434dad24f75a4323b50beded45c14a7950f37fb172a"
+checksum = "22191d9aa92d33c34ea8bcd8fc6872482c1afd7e40964ea0e537ab4eef3dff25"
 dependencies = [
  "duplex-strategy",
  "rustc-hash",
@@ -583,9 +583,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-tokio"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f40067807ea45e837a609eb49d9437993e66f01a7bfc7fb132ce24f6c69532a3"
+checksum = "3156ad2d5be5a589b7869a156b0560faa12444a7f47ee54516f167496a5fdec9"
 dependencies = [
  "fastrand",
  "thiserror",
@@ -594,9 +594,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-transport"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "296fbb22f43d931faa229d3f6159da62894e68227e1bb5a38579ffbf9416494d"
+checksum = "115d90e8980beb9bf1731b8bbdffb44866f19b83ef1f41acb7b1ee9a3ef13262"
 dependencies = [
  "duplex-core",
  "duplex-scheduler",
@@ -613,9 +613,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-transport-stream"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "30910ff680c4218a44fe6ded1793f24831b37b2c9fedad35c4b15136f009ea16"
+checksum = "30bde55b23e7837b07b196429622bc71fb4cec15ccc854997b4f3beb3599cb4d"
 dependencies = [
  "duplex-core",
  "duplex-scheduler",
@@ -630,9 +630,9 @@ dependencies = [
 
 [[package]]
 name = "duplex-transport-worker"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "288f32a75e5026e434fd98a4eb883d880a6c8dd6ae8fb20159ad0bf9e3898b6f"
+checksum = "f32a4c98179524e6f76b940d933c968dc0b658d9946fdf20278ba9a67c36ad7b"
 dependencies = [
  "duplex-core",
  "duplex-tokio",
@@ -3062,9 +3062,9 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "typecast-binary"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "de15111b771667b57b0c3672d53ede8668cae3b8b4bd3ac550331810b3165b0c"
+checksum = "aaa32f110b6071afd7b383af2ac7f8fb3421c6dd20c118fac7a5357b6cd15000"
 dependencies = [
  "simdutf8",
  "thiserror",
@@ -3074,9 +3074,9 @@ dependencies = [
 
 [[package]]
 name = "typecast-core"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1450169620e1ea645f510f4ee13111dbabb8458f18c22d0b728c402548ee452"
+checksum = "62cb2702cecb639b4686ed42b831c26478134664d9a734a07ae7940f8966b6fd"
 dependencies = [
  "thiserror",
  "typedef-core",
@@ -3084,18 +3084,18 @@ dependencies = [
 
 [[package]]
 name = "typecast-stream"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e3eb5e180027ec94b97e9f1c47290e2549d5d72bf3b50243ae3ee845f204a1bc"
+checksum = "3d097793abe5b9d0cace36a77c5ea6bb98e7abb7071b747d86cece9f02ca6eb8"
 dependencies = [
  "typecast-core",
 ]
 
 [[package]]
 name = "typedef-core"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f61961eb41efd4e0ea16d09622fdfb2e36ecc0cbc805e60b5a8c62dc9dfbc5c7"
+checksum = "559179ed8f780076b4394e53b08b210c67bdc4ed4098d3131ca58e7139768635"
 dependencies = [
  "thiserror",
 ]

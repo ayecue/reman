@@ -110,7 +110,7 @@ cargo reman show reman-cli
 ```
 
 The `histories` and `bindings` lint tasks run the `typeport` command, which
-`cargo install typeport-cli --version 1.0.0 --locked` installs. op-lint, a naming and comment linter, runs separately
+`cargo install typeport-cli --version 1.0.1 --locked` installs. op-lint, a naming and comment linter, runs separately
 from its own checkout: `cargo run --manifest-path ../op-lint/Cargo.toml -p op-lint -- --root "$PWD"`.
 
 ## License
