@@ -1,5 +1,17 @@
 # reman-git
 
+## 2.0.1 · 2026-12-30
+
+### Patch changes
+
+- `reman check` reads the binary files of past releases correctly.
+
+  It plans past releases from the files of their commits, which it read as text. That damaged binary files such as typeport's protocol histories, so it used the current version groups instead and rejected versions that were already released. `reman-vcs` 2.1 adds the message `ReadFileContents`, which returns bytes: run `reman workers update` to get a `reman-git` that serves it.
+
+### Dependencies
+
+- Update `reman-vcs-git` 1.3.0 to 1.3.1, `reman-worker` 2.0.0 to 2.0.1.
+
 ## 2.0.0 · 2026-12-30
 
 ### Major changes

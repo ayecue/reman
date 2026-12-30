@@ -1,7 +1,7 @@
 [package]
 name = "reman-worker"
 description = "A worker's side of reman's protocols: serves ecosystems, package managers, registries, version control and hosts over standard input and output"
-version = "2.0.0"
+version = "2.0.1"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

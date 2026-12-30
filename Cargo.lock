@@ -2147,7 +2147,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "reman-cli"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -2173,7 +2173,7 @@ dependencies = [
 
 [[package]]
 name = "reman-core"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "anyhow",
  "duplex-channel",
@@ -2203,7 +2203,7 @@ dependencies = [
 
 [[package]]
 name = "reman-dotnet"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "reman-es-dotnet",
  "reman-pm-dotnet",
@@ -2261,7 +2261,7 @@ dependencies = [
 
 [[package]]
 name = "reman-git"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "reman-protocol-client",
  "reman-vcs-git",
@@ -2273,7 +2273,7 @@ dependencies = [
 
 [[package]]
 name = "reman-github"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "reman-host-github",
  "reman-protocol-client",
@@ -2390,7 +2390,7 @@ dependencies = [
 
 [[package]]
 name = "reman-protocol-client"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "duplex-channel",
  "duplex-client",
@@ -2404,7 +2404,7 @@ dependencies = [
 
 [[package]]
 name = "reman-protocol-provider"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "anyhow",
  "duplex-channel",
@@ -2420,7 +2420,7 @@ dependencies = [
 
 [[package]]
 name = "reman-rust"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "reman-es-rust",
  "reman-pm-cargo",
@@ -2442,7 +2442,7 @@ dependencies = [
 
 [[package]]
 name = "reman-test-support"
-version = "1.3.1"
+version = "1.3.2"
 dependencies = [
  "anyhow",
  "indexmap",
@@ -2494,7 +2494,7 @@ dependencies = [
 
 [[package]]
 name = "reman-typescript"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "duplex-channel",
  "duplex-client",
@@ -2515,14 +2515,14 @@ dependencies = [
 
 [[package]]
 name = "reman-vcs-core"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "anyhow",
 ]
 
 [[package]]
 name = "reman-vcs-git"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "anyhow",
  "gix",
@@ -2532,7 +2532,7 @@ dependencies = [
 
 [[package]]
 name = "reman-worker"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "anyhow",
  "duplex-channel",
@@ -2555,7 +2555,7 @@ dependencies = [
 
 [[package]]
 name = "reman-worker-manager"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "anyhow",
  "duplex-channel",
@@ -2579,7 +2579,7 @@ dependencies = [
 
 [[package]]
 name = "reman-worker-test-support"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "anyhow",
  "duplex-channel",

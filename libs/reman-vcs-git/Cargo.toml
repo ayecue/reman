@@ -1,7 +1,7 @@
 [package]
 name = "reman-vcs-git"
 description = "Version control with git, through gix"
-version = "1.3.0"
+version = "1.3.1"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

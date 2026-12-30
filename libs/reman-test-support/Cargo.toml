@@ -1,7 +1,7 @@
 [package]
 name = "reman-test-support"
 description = "Repositories in temporary folders, with reman's workers in the same process and version control and a host in memory, for reman's tests"
-version = "1.3.1"
+version = "1.3.2"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
