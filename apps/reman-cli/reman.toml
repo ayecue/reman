@@ -3,3 +3,5 @@ kind = "app"
 tag = "v{version}"
 latest = true
 assets = ["target/release-assets/*"]
+# The workers ship as assets of this crate's release.
+uses = ["rs/reman-rust", "rs/reman-typescript", "rs/reman-dotnet", "rs/reman-git", "rs/reman-github"]

@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 workers=(reman-rust reman-typescript reman-dotnet reman-git reman-github)
 worker_folder=target/workers
 # A build of this commit gets a version of its own, so it never replaces a released worker in the shared store.
-version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)+dev.$(git rev-parse --short HEAD)"
+version="$(sed -n 's/^version = "\(.*\)"$/\1/p' apps/reman-cli/Cargo.toml | head -n 1)+dev.$(git rev-parse --short HEAD)"
 binary_suffix=""
 
 case "$(uname -s)" in

@@ -3,7 +3,6 @@ resolver = "3"
 members = ["apps/*", "libs/*"]
 
 [workspace.package]
-version = "1.3.0"
 edition = "2024"
 license = "MIT"
 rust-version = "1.93"
@@ -12,7 +11,7 @@ repository = "https://github.com/ayecue/reman"
 include = ["/src/**/*", "/CHANGELOG.md", "/LICENSE"]
 
 [workspace.dependencies]
-# Path dependencies carry the workspace version, which `cargo package` writes into the packages. Crates name
+# Path dependencies carry the version of their crate, which `cargo package` writes into the packages. Crates name
 # reman-test-support in their dev-dependencies by path alone: a versioned dev-dependency on a crate that depends on them
 # would make a cycle that `cargo package --workspace` can't order.
 reman-cli = { version = "1.3.0", path = "apps/reman-cli" }

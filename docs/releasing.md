@@ -1,7 +1,8 @@
 # Releasing reman
 
-reman releases itself. Its crates inherit `[workspace.package] version`, so they form one version group and always
-share a version. `[languages.rust] publish = true` in the root [`reman.toml`](../reman.toml) makes `release publish`
+reman releases itself. Each crate has its own version and is released when it or a crate it depends on changes. The
+workers ship with `reman-cli`, under its version: `uses` in its `reman.toml` releases it whenever a worker changes.
+`[languages.rust] publish = true` in the root [`reman.toml`](../reman.toml) makes `release publish`
 upload the 13 published ones to crates.io: `reman-cli`, `reman-core`, `reman-es-core`, `reman-host-core`, `reman-http`,
 `reman-pm-core`, `reman-schema`, `reman-protocol-client`, `reman-protocol-provider`, `reman-vcs-core`, `reman-worker`,
 `reman-worker-manager` and `reman-worker-test-support`, what
@@ -30,10 +31,11 @@ git add -A && git commit -m "Release 0.2.0"
 cargo reman check --base origin/main              # what the pull request's "Release check" runs
 ```
 
-1. **Raise the versions in the pull request.** `cargo reman release prepare` raises the version group by the highest
-   level of the change files, writes the changelogs and `.changes/release.toml`, updates `Cargo.toml` and
-   `Cargo.lock`, and moves the change files into `.changes/<date>/`. A pull request that needs no release, with only
-   `none` change files or no changed crate, skips this step.
+1. **Raise the versions in the pull request.** `cargo reman release prepare` raises each crate the change files
+   name by its highest level and the crates that depend on it by at least a patch, writes the changelogs and
+   `.changes/release.toml`, updates the `Cargo.toml` files and `Cargo.lock`, and moves the change files into
+   `.changes/<date>/`. A pull request that needs no release, with only `none` change files or no changed crate, skips
+   this step.
 2. **Release check.** CI's job "Release check" checks out the head of the pull request and runs
    `cargo reman check --base origin/main`. It fails when the branch doesn't contain the head of `main`, when a version
    differs from the one the release record of `main` and the branch's change files produce, or when a changed crate has

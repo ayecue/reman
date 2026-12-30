@@ -51,7 +51,7 @@ requests for it, only to the origins the worker declares. See [workers.md](docs/
 - [Workers](docs/workers.md): the five worker kinds and their protocols, the worker lifecycle, tokens and requests.
 - [Writing a worker](docs/writing-workers.md): the traits, a worker program, tests.
 - [Distributing workers](docs/distribution.md): catalogs, `reman.lock`, the `reman workers` commands, the store.
-- [Releasing reman](docs/releasing.md): its version group, the release workflow with its binaries, workers and
+- [Releasing reman](docs/releasing.md): its crates' versions, the release workflow with its binaries, workers and
   catalog, trusted publishing, and how reman's own repository runs the workers of its commit.
 
 ## Crates

@@ -12,7 +12,6 @@ versioning = "pull-request"
 changelog = "CHANGELOG.md"
 skip = ["tests/**", "README.md"]
 
-# The shared workspace version puts every crate in one version group.
 [workspace]
 language = "rust"
 

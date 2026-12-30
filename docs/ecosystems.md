@@ -90,4 +90,3 @@ nothing.
 anything is written, naming each project and version, and a plan that can't give the group one version.
 
 Packages of a group without `[project]`, such as private test crates, take the group's new version in `Cargo.lock`.
-reman's own crates are one group (see the root [`reman.toml`](../reman.toml)).
